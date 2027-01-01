@@ -1,0 +1,256 @@
+import * as THREE from "three";
+import { Bird } from "./bird.js";
+import { ChipHunt } from "./chips.js";
+import { buildCity } from "./city.js";
+import { Environment } from "./environment.js";
+import { project } from "./geo.js";
+import { buildLandmarks } from "./landmarks.js";
+import { Thermals } from "./thermals.js";
+import { TouchControls } from "./touch.js";
+import { Wind } from "./wind.js";
+
+const MAX_STEP = 1 / 30;
+const EDGE_MARGIN = 150;
+const MIN_HALF_WIDTH = Math.tan(THREE.MathUtils.degToRad(24));
+const element = (id) => document.getElementById(id);
+
+const keys = new Set();
+const pressed = (...codes) => codes.some((code) => keys.has(code));
+
+class Game {
+  state = "ready";
+  elapsed = 0;
+  inverted = false;
+  cameraYaw = 0;
+
+  constructor(city) {
+    this.bounds = city.bounds;
+    this.renderer = new THREE.WebGLRenderer({ canvas: element("view"), antialias: true });
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+    this.renderer.shadowMap.enabled = true;
+    this.scene = new THREE.Scene();
+    this.camera = new THREE.PerspectiveCamera(62, 1, 0.5, 9000);
+    this.environment = new Environment(this.scene);
+    this.collider = buildCity(this.scene, city);
+    const landmarks = buildLandmarks(this.scene, city);
+    this.bird = new Bird(this.scene, this.collider, landmarks);
+    this.chips = new ChipHunt(this.scene, this.collider);
+    this.thermals = new Thermals(this.scene);
+    this.wind = new Wind();
+    this.touch = new TouchControls(element("view"), element("stick"), document.querySelectorAll("[data-key]"), keys);
+    this.resize();
+    this.reset();
+  }
+
+  reset() {
+    const { x, z } = project(151.2215, -33.8555);
+    this.bird.reset(new THREE.Vector3(x, 75, z), -1.75);
+    this.chips.reset();
+    this.elapsed = 0;
+    this.cameraYaw = this.bird.yaw;
+    this.bird.animate(0);
+    this.placeCamera(1, true);
+    this.updateHud();
+  }
+
+  start() {
+    if (this.state === "won") this.reset();
+    this.state = "flying";
+    this.wind.start();
+    element("menu").hidden = true;
+  }
+
+  pause() {
+    if (this.state !== "flying") return;
+    this.state = "paused";
+    this.showMenu("Paused", "The chips aren't going anywhere.", "Keep flying");
+  }
+
+  win() {
+    this.state = "won";
+    this.showMenu("Every last chip", `You cleaned out Sydney in ${formatTime(this.elapsed)}.`, "Fly again");
+  }
+
+  showMenu(title, message, action) {
+    element("title").textContent = title;
+    element("message").textContent = message;
+    element("start").textContent = action;
+    element("restart").hidden = this.state !== "paused";
+    element("menu").hidden = false;
+    element("start").focus();
+  }
+
+  controls() {
+    const up = pressed("KeyW", "ArrowUp") ? 1 : 0;
+    const down = pressed("KeyS", "ArrowDown") ? 1 : 0;
+    const left = pressed("KeyA", "ArrowLeft") ? 1 : 0;
+    const right = pressed("KeyD", "ArrowRight") ? 1 : 0;
+    const clamp = (value) => THREE.MathUtils.clamp(value, -1, 1);
+    return {
+      climb: clamp(up - down + this.touch.climb) * (this.inverted ? -1 : 1),
+      turn: clamp(right - left + this.touch.turn),
+      flap: pressed("Space"),
+      dive: pressed("ShiftLeft", "ShiftRight"),
+    };
+  }
+
+  toggleInvert() {
+    this.inverted = !this.inverted;
+    element("invert").textContent = this.inverted ? "Drag up: dive" : "Drag up: climb";
+  }
+
+  toggleSound() {
+    this.wind.muted = !this.wind.muted;
+    element("sound").textContent = this.wind.muted ? "Sound: off" : "Sound: on";
+  }
+
+  step(dt) {
+    if (this.state === "flying") {
+      this.elapsed += dt;
+      this.bird.update(dt, this.controls(), this.thermals.liftAt(this.bird.position));
+      this.keepInBounds(dt);
+      const stolen = this.chips.update(dt, this.bird.position);
+      if (stolen) this.celebrate(stolen);
+      this.updateHud();
+    }
+    this.thermals.update(dt);
+    this.placeCamera(dt);
+    this.environment.update(dt, this.camera, this.bird.position);
+    this.wind.update(this.bird.speed, this.state !== "flying");
+  }
+
+  celebrate({ name }) {
+    this.wind.chime();
+    const toast = element("toast");
+    toast.textContent = `Chips stolen: ${name}`;
+    toast.classList.remove("show");
+    void toast.offsetWidth;
+    toast.classList.add("show");
+    if (!this.chips.remaining.length) this.win();
+  }
+
+  keepInBounds(dt) {
+    const { position } = this.bird;
+    const [west, north, east, south] = this.bounds;
+    const outside = position.x < west + EDGE_MARGIN || position.x > east - EDGE_MARGIN
+      || position.z < north + EDGE_MARGIN || position.z > south - EDGE_MARGIN;
+    element("edge").hidden = !outside;
+    if (!outside) return;
+    const home = Math.atan2((west + east) / 2 - position.x, position.z - (north + south) / 2);
+    const turn = Math.atan2(Math.sin(home - this.bird.yaw), Math.cos(home - this.bird.yaw));
+    this.bird.yaw += THREE.MathUtils.clamp(turn, -1, 1) * 2.4 * dt;
+    position.x = THREE.MathUtils.clamp(position.x, west, east);
+    position.z = THREE.MathUtils.clamp(position.z, north, south);
+  }
+
+  placeCamera(dt, snap = false) {
+    const { position, yaw, pitch, bank, speed } = this.bird;
+    const ease = (rate) => (snap ? 1 : 1 - Math.exp(-rate * dt));
+    this.cameraYaw += (yaw - this.cameraYaw) * ease(4);
+    const distance = 8 + speed * 0.05;
+    const target = new THREE.Vector3(
+      position.x - Math.sin(this.cameraYaw) * distance,
+      position.y + 2.6 - Math.sin(pitch) * distance * 0.7,
+      position.z + Math.cos(this.cameraYaw) * distance,
+    );
+    this.collider.resolve(target, 0.8);
+    target.y = Math.max(target.y, this.collider.floorAt(target.x, target.z) + 1);
+    // Following the bird's own motion first keeps it from drifting off at speed.
+    if (this.lastPosition) this.camera.position.add(position.clone().sub(this.lastPosition));
+    this.lastPosition = position.clone();
+    this.camera.position.lerp(target, ease(7));
+    const ahead = this.bird.forward().multiplyScalar(7).add(position);
+    this.camera.lookAt(ahead.x, ahead.y + 1, ahead.z);
+    this.camera.rotateZ(-bank * 0.22);
+    // Upright phones need a taller view to keep a usable width.
+    const narrowFov = THREE.MathUtils.radToDeg(2 * Math.atan(MIN_HALF_WIDTH / this.camera.aspect));
+    this.camera.fov += (Math.max(60 + Math.min(speed, 70) * 0.32, narrowFov) - this.camera.fov) * ease(3);
+    this.camera.updateProjectionMatrix();
+  }
+
+  updateHud() {
+    const { position, speed, yaw } = this.bird;
+    element("count").textContent = `${this.chips.total - this.chips.remaining.length} / ${this.chips.total}`;
+    element("time").textContent = formatTime(this.elapsed);
+    element("speed").textContent = Math.round(speed * 3.6);
+    element("altitude").textContent = Math.round(position.y);
+    const nearest = this.chips.nearest(position);
+    element("compass").hidden = !nearest;
+    if (!nearest) return;
+    const offset = nearest.packet.position.clone().sub(position);
+    element("target").textContent = nearest.name;
+    element("distance").textContent = `${Math.round(nearest.distance)} m`;
+    element("arrow").style.transform = `rotate(${Math.atan2(offset.x, -offset.z) - yaw}rad)`;
+  }
+
+  resize() {
+    this.renderer.setSize(innerWidth, innerHeight, false);
+    this.camera.aspect = innerWidth / innerHeight;
+    this.camera.updateProjectionMatrix();
+  }
+
+  render() {
+    this.renderer.render(this.scene, this.camera);
+  }
+}
+
+function formatTime(seconds) {
+  return `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
+}
+
+function bindInput(game) {
+  addEventListener("keydown", (event) => {
+    if (event.metaKey || event.ctrlKey) return;
+    if (game.state === "flying" && /^(Space|Arrow)/.test(event.code)) event.preventDefault();
+    keys.add(event.code);
+    if (event.repeat) return;
+    if (event.code === "Escape" || event.code === "KeyP") game.state === "paused" ? game.start() : game.pause();
+    if (event.code === "KeyR" && game.state === "flying") game.reset();
+    if (event.code === "KeyI") game.toggleInvert();
+    if (event.code === "KeyM") game.toggleSound();
+  });
+  addEventListener("keyup", (event) => keys.delete(event.code));
+  const suspend = () => {
+    keys.clear();
+    game.touch.release();
+    game.pause();
+  };
+  addEventListener("blur", suspend);
+  document.addEventListener("visibilitychange", () => document.hidden && suspend());
+  addEventListener("resize", () => game.resize());
+  element("start").addEventListener("click", () => game.start());
+  element("pause").addEventListener("click", () => game.pause());
+  element("sound").addEventListener("click", () => game.toggleSound());
+  element("invert").addEventListener("click", () => game.toggleInvert());
+  element("restart").addEventListener("click", () => {
+    game.reset();
+    game.start();
+  });
+  const showTouchControls = () => document.body.classList.add("touch");
+  if (matchMedia("(pointer: coarse)").matches) showTouchControls();
+  addEventListener("pointerdown", (event) => event.pointerType === "touch" && showTouchControls());
+}
+
+async function main() {
+  const response = await fetch("data/city.json");
+  if (!response.ok) throw new Error(`City data failed to load (${response.status})`);
+  const game = new Game(await response.json());
+  window.game = game;
+  bindInput(game);
+  element("start").disabled = false;
+  element("start").textContent = "Take off";
+  element("start").focus();
+
+  let last = performance.now();
+  game.renderer.setAnimationLoop(() => {
+    const now = performance.now();
+    game.step(Math.min((now - last) / 1000, MAX_STEP));
+    last = now;
+    game.render();
+  });
+}
+
+main().catch((error) => {
+  element("message").textContent = `The game couldn't start: ${error.message}`;
+  throw error;
+});

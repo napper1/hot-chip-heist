@@ -1,0 +1,283 @@
+"""Convert raw OpenStreetMap JSON into compact game data, in metres around Circular Quay."""
+import json
+import math
+import random
+import re
+import sys
+from pathlib import Path
+
+from shapely import STRtree, make_valid
+from shapely.geometry import LineString, Point, Polygon, box
+from shapely.ops import polygonize, unary_union
+
+RAW_DIR = Path(sys.argv[1])
+OUTPUT_PATH = Path(sys.argv[2])
+LAT0 = -33.86
+LON0 = 151.213
+METRES_PER_LAT = 110922
+METRES_PER_LON = 111320 * math.cos(math.radians(LAT0))
+HARBOUR_ID = 1252425
+OPERA_HOUSE_ID = 9596872
+PYLON_PART_IDS = {142518160, 142518161, 142518162, 142518163}
+MODELLED_IDS = {OPERA_HOUSE_ID, 156584774, 382401361, 1169740767, 1169740768, 197801072}
+TOWER_LOCATION = {"lon": 151.20895, "lat": -33.8705}
+ROAD_WIDTHS = {"motorway": 15, "trunk": 14, "primary": 13, "secondary": 11, "tertiary": 10, "pedestrian": 6}
+BRIDGE_LAYER_HEIGHT = 6
+BRIDGE_SLOPE = 0.1
+ANZAC_IDS = {847868257, 847868258}
+ANZAC_HEIGHT = 30
+ANZAC_SLOPE = 0.14
+# OpenStreetMap has few buildings here, so empty streets are filled with invented terraces.
+INFILL_AREA = {"west": 151.1765, "east": 151.1935, "south": -33.8868, "north": -33.8725}
+LOW_RISE = {"house", "terrace", "detached", "semidetached_house", "garage", "shed", "hut", "roof"}
+
+
+def project(point: dict) -> tuple[float, float]:
+    return (point["lon"] - LON0) * METRES_PER_LON, -(point["lat"] - LAT0) * METRES_PER_LAT
+
+
+def polygons_in(geometry) -> list[Polygon]:
+    if geometry.geom_type == "Polygon":
+        return [geometry]
+    return [part for child in getattr(geometry, "geoms", []) for part in polygons_in(child)]
+
+
+def element_polygons(element: dict) -> list[Polygon]:
+    if element["type"] == "way":
+        points = [project(p) for p in element["geometry"]]
+        if len(points) < 4:
+            return []
+        return polygons_in(make_valid(Polygon(points)))
+    rings = {"outer": [], "inner": []}
+    for member in element.get("members", []):
+        line = [project(p) for p in member.get("geometry", []) if p]
+        if len(line) > 1:
+            rings["inner" if member["role"] == "inner" else "outer"].append(LineString(line))
+    outer = unary_union(list(polygonize(unary_union(rings["outer"]))))
+    inner = unary_union(list(polygonize(unary_union(rings["inner"]))))
+    return polygons_in(outer.difference(inner))
+
+
+def number(text: str | None) -> float | None:
+    match = re.match(r"\s*(\d+(\.\d+)?)", text or "")
+    return float(match.group(1)) if match else None
+
+
+def building_height(tags: dict, area: float, rng: random.Random) -> float:
+    levels = number(tags.get("building:levels"))
+    if height := number(tags.get("height")):
+        return height
+    if levels:
+        return levels * (3.8 if levels > 12 else 3.3) + 1.5
+    if tags.get("building") in LOW_RISE or area < 150:
+        return rng.uniform(5, 8)
+    return rng.uniform(9, 15)
+
+
+def flat(ring) -> list[float]:
+    return [round(value, 2) for point in list(ring.coords)[:-1] for value in point]
+
+
+def node_key(point: dict) -> tuple[float, float]:
+    return point["lon"], point["lat"]
+
+
+def deck_height(element: dict) -> float:
+    if element["id"] in ANZAC_IDS:
+        return ANZAC_HEIGHT
+    return max(1, number(element["tags"].get("layer")) or 1) * BRIDGE_LAYER_HEIGHT
+
+
+def elevated_points(element: dict, end_heights: dict) -> list[float]:
+    """Ramp from each end of a bridge to its deck height, as flat x, height, z values."""
+    line = LineString([project(p) for p in element["geometry"]])
+    deck = deck_height(element)
+    slope = ANZAC_SLOPE if element["id"] in ANZAC_IDS else BRIDGE_SLOPE
+    start = end_heights[node_key(element["geometry"][0])]
+    end = end_heights[node_key(element["geometry"][-1])]
+    start_ramp = abs(start - deck) / slope
+    end_ramp = abs(end - deck) / slope
+    steps = max(1, math.ceil(line.length / 15))
+    values = []
+    for i in range(steps + 1):
+        travelled = line.length * i / steps
+        remaining = max(0, line.length - travelled)
+        if start_ramp + end_ramp > line.length:
+            height = start + (end - start) * i / steps
+        elif travelled < start_ramp:
+            height = start + (deck - start) * travelled / start_ramp
+        elif remaining < end_ramp:
+            height = end + (deck - end) * remaining / end_ramp
+        else:
+            height = deck
+        point = line.interpolate(travelled)
+        values.extend([round(point.x, 1), round(height, 1), round(point.y, 1)])
+    return values
+
+
+def rings(polygon: Polygon) -> list[list[float]]:
+    return [flat(polygon.exterior), *(flat(hole) for hole in polygon.interiors)]
+
+
+main = json.loads((RAW_DIR / "sydney.json").read_text())["elements"]
+relations = json.loads((RAW_DIR / "rels.json").read_text())["elements"]
+elements = [e for e in main if e["type"] == "way"] + relations
+rng = random.Random(7)
+
+west, south = project({"lon": 151.174, "lat": -33.891})
+east, north = project({"lon": 151.240, "lat": -33.838})
+area_box = box(west, north, east, south)
+harbour = unary_union(element_polygons(next(e for e in relations if e["id"] == HARBOUR_ID)))
+land = area_box.difference(harbour).simplify(0.4)
+
+footprints = []
+bridges = []
+parts = []
+parks = []
+roads = []
+opera_base = []
+for element in elements:
+    tags = element["tags"]
+    if element["id"] == OPERA_HOUSE_ID:
+        opera_base = [rings(p) for p in element_polygons(element)]
+    if element["id"] in MODELLED_IDS or element["id"] == HARBOUR_ID:
+        continue
+    if "building" in tags or "building:part" in tags:
+        target = parts if "building:part" in tags else footprints
+        target.extend((p, tags, element["id"]) for p in element_polygons(element) if p.area > 12)
+    elif "leisure" in tags:
+        parks.extend(element_polygons(element))
+    elif "highway" in tags and tags.get("tunnel") in (None, "no") and "Bradfield" not in tags.get("name", ""):
+        if tags.get("bridge") not in (None, "no"):
+            bridges.append(element)
+            continue
+        line = LineString([project(p) for p in element["geometry"]]).simplify(0.5)
+        for piece in getattr(line.intersection(land), "geoms", [line.intersection(land)]):
+            if piece.geom_type == "LineString" and piece.length > 2:
+                points = [round(v, 1) for point in piece.coords for v in point]
+                roads.append([ROAD_WIDTHS.get(tags["highway"].replace("_link", ""), 8), points])
+
+# A bridge end that meets any ground-level road comes down to the ground.
+ground_nodes = {
+    node_key(p)
+    for e in main
+    if "highway" in e["tags"] and e["tags"].get("bridge") in (None, "no")
+    for p in e["geometry"]
+}
+bridge_nodes = {}
+for bridge in bridges:
+    for point in bridge["geometry"]:
+        bridge_nodes.setdefault(node_key(point), []).append(min(deck_height(bridge), 3 * BRIDGE_LAYER_HEIGHT))
+end_heights = {
+    key: 0 if key in ground_nodes or len(heights) == 1 else min(heights) for key, heights in bridge_nodes.items()
+}
+elevated = [
+    [ROAD_WIDTHS.get(b["tags"]["highway"].replace("_link", ""), 8), elevated_points(b, end_heights)] for b in bridges
+]
+
+park_area = unary_union(parks).intersection(land).simplify(0.5)
+
+opera_polygon = Polygon([(x, z) for x, z in zip(opera_base[0][0][::2], opera_base[0][0][1::2])])
+part_tree = STRtree([p for p, _, _ in parts])
+buildings = []
+for polygon, tags, element_id in footprints + parts:
+    if opera_polygon.contains(polygon.centroid) or not area_box.contains(polygon.centroid):
+        continue
+    is_part = "building:part" in tags
+    if not is_part:
+        covering_parts = [parts[i][0] for i in part_tree.query(polygon)]
+        if covering_parts and unary_union(covering_parts).intersection(polygon).area > polygon.area * 0.6:
+            continue
+    height = building_height(tags, polygon.area, rng)
+    base = number(tags.get("min_height")) or (number(tags.get("building:min_level")) or 0) * 3.3
+    if element_id in PYLON_PART_IDS:
+        base = 0
+    if height > 100 and polygon.centroid.distance(Point(project(TOWER_LOCATION))) < 25:
+        continue
+    if base >= height:
+        base = 0
+    # Overlapping footprints get slightly different insets so their faces never coincide.
+    inset = (len(buildings) % 7) * 0.08
+    for piece in polygons_in(polygon.simplify(0.4).buffer(-inset, join_style="mitre")):
+        buildings.append([round(height - inset, 2), round(base, 1), rings(piece), int(element_id in PYLON_PART_IDS)])
+
+infill_west, infill_south = project({"lon": INFILL_AREA["west"], "lat": INFILL_AREA["south"]})
+infill_east, infill_north = project({"lon": INFILL_AREA["east"], "lat": INFILL_AREA["north"]})
+infill_box = box(infill_west, infill_north, infill_east, infill_south)
+mapped_tree = STRtree([p for p, _, _ in footprints])
+nearby_roads = [
+    LineString(list(zip(points[::2], points[1::2]))).buffer(width / 2 + 1.5)
+    for width, points in roads
+]
+road_tree = STRtree(nearby_roads)
+bridge_tree = STRtree([LineString(list(zip(p[::3], p[2::3]))).buffer(w / 2 + 3) for w, p in elevated])
+infill = []
+infill_cells = {}
+for element in main:
+    if element["tags"].get("highway") != "residential":
+        continue
+    street = LineString([project(p) for p in element["geometry"]])
+    if not street.intersects(infill_box):
+        continue
+    for side in (-1, 1):
+        travelled = 4.0
+        height = rng.uniform(6.5, 8.5)
+        while travelled < street.length - 4:
+            frontage = rng.uniform(5.5, 7.5)
+            start = street.interpolate(travelled)
+            end = street.interpolate(travelled + frontage)
+            travelled += frontage
+            length = start.distance(end)
+            if length < 4:
+                continue
+            ux, uz = (end.x - start.x) / length, (end.y - start.y) / length
+            nx, nz = -uz * side, ux * side
+            front, back = 7.5, rng.uniform(18, 22)
+            house = Polygon([
+                (start.x + nx * front, start.y + nz * front),
+                (end.x + nx * front, end.y + nz * front),
+                (end.x + nx * back, end.y + nz * back),
+                (start.x + nx * back, start.y + nz * back),
+            ])
+            cell = (int(house.centroid.x // 30), int(house.centroid.y // 30))
+            neighbours = [h for i in range(-1, 2) for j in range(-1, 2)
+                          for h in infill_cells.get((cell[0] + i, cell[1] + j), [])]
+            is_blocked = (
+                not infill_box.contains(house)
+                or not land.contains(house)
+                or house.intersects(park_area)
+                or len(mapped_tree.query(house, predicate="dwithin", distance=5))
+                or len(road_tree.query(house, predicate="intersects"))
+                or len(bridge_tree.query(house, predicate="intersects"))
+                or any(house.intersection(h).area > 1 for h in neighbours)
+            )
+            if is_blocked:
+                height = rng.uniform(6.5, 8.5)
+                continue
+            infill_cells.setdefault(cell, []).append(house)
+            infill.append(house)
+            buildings.append([round(height, 2), 0, [flat(house.exterior)], 0])
+
+park_polygons = [p for p in polygons_in(park_area) if p.area > 60]
+blocked = STRtree([p for p, _, _ in footprints])
+trees = []
+for park in park_polygons:
+    min_x, min_z, max_x, max_z = park.bounds
+    for _ in range(int((max_x - min_x) * (max_z - min_z) / 190)):
+        point = Point(rng.uniform(min_x, max_x), rng.uniform(min_z, max_z))
+        if park.contains(point) and not len(blocked.query(point, predicate="within")):
+            trees.append([round(point.x, 1), round(point.y, 1)])
+
+city = {
+    "bounds": [round(v) for v in area_box.bounds],
+    "land": [rings(p) for p in polygons_in(land) if p.area > 30],
+    "parks": [rings(p) for p in park_polygons],
+    "roads": roads,
+    "elevated": elevated,
+    "buildings": buildings,
+    "operaBase": opera_base,
+    "trees": trees,
+}
+OUTPUT_PATH.write_text(json.dumps(city, separators=(",", ":")))
+print("invented terraces:", len(infill))
+print({k: len(v) for k, v in city.items()}, OUTPUT_PATH.stat().st_size, "land share", round(land.area / area_box.area, 2))

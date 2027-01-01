@@ -1,0 +1,7 @@
+[out:json][timeout:90];
+relation(1252425)->.h;
+(.h;
+ relation["building"]["type"="multipolygon"](-33.891,151.174,-33.838,151.240);
+ relation["leisure"~"^(park|garden)$"](-33.891,151.174,-33.838,151.240);
+);
+out body geom;

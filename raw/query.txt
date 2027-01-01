@@ -1,0 +1,9 @@
+[out:json][timeout:180][bbox:-33.891,151.174,-33.838,151.240];
+(
+  way["building"];
+  way["building:part"];
+  way["natural"="coastline"];
+  way["leisure"~"^(park|garden)$"];
+  way["highway"~"^(motorway|trunk|primary|secondary|tertiary|residential|unclassified|pedestrian|motorway_link|trunk_link)$"];
+);
+out tags geom;

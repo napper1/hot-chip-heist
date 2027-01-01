@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hot Chip Heist</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { --green: #17462f; --cream: #f5e9c4; --chip: #ffc83d; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; overflow: hidden; background: #cfe0e6; color: var(--cream); font: 500 16px/1.4 "Avenir Next", "Segoe UI", system-ui, sans-serif; }
+  #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  .panel { position: fixed; background: var(--green); padding: 10px 16px; border-radius: 4px; font-variant-numeric: tabular-nums; }
+  .panel b { font-size: 24px; font-weight: 700; }
+  #score { top: 16px; left: 16px; }
+  #score b { color: var(--chip); }
+  #compass { top: 16px; left: 50%; transform: translateX(-50%); display: flex; gap: 14px; align-items: center; white-space: nowrap; }
+  #arrow { width: 26px; height: 26px; fill: var(--chip); }
+  #flight { bottom: 16px; left: 16px; display: flex; gap: 22px; }
+  #toast { position: fixed; top: 24%; left: 50%; translate: -50% 0; background: var(--chip); color: #2b1d00; padding: 10px 20px; border-radius: 4px; font-weight: 700; opacity: 0; pointer-events: none; }
+  #toast.show { animation: toast 2.6s ease-out; }
+  @keyframes toast { 0% { opacity: 0; transform: translateY(14px); } 10%, 75% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+  #edge { bottom: 90px; left: 50%; transform: translateX(-50%); }
+  #credit { position: fixed; right: 8px; bottom: 6px; font-size: 12px; color: #16303a; background: #ffffffb0; padding: 2px 6px; border-radius: 3px; }
+  #credit a { color: inherit; }
+  #menu { position: fixed; inset: 0; display: flex; align-items: center; padding: 6vw; }
+  #card { background: var(--green); padding: 32px 36px; max-width: 430px; border-radius: 6px; }
+  h1 { margin: 0 0 8px; font-size: 44px; line-height: 1.02; font-weight: 800; letter-spacing: -0.02em; text-wrap: balance; }
+  #message { margin: 0 0 20px; }
+  dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 18px; margin: 0 0 24px; }
+  dt { font-weight: 700; color: var(--chip); }
+  dd { margin: 0; }
+  button { font: inherit; font-weight: 700; font-size: 18px; padding: 12px 26px; border: 0; border-radius: 4px; background: var(--chip); color: #2b1d00; cursor: pointer; }
+  button:hover { background: #ffd86f; }
+  button:focus-visible { outline: 3px solid var(--cream); outline-offset: 3px; }
+  button:disabled { opacity: 0.6; cursor: wait; }
+  .touch-only { display: none; }
+  .touch .touch-only { display: revert; }
+  .touch dl.touch-only { display: grid; }
+  .touch .keyboard-only { display: none; }
+  .touch, .touch * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  .touch { touch-action: manipulation; }
+  #view, #pad button { touch-action: none; }
+  .panel { pointer-events: none; }
+  #pause { position: fixed; top: 16px; right: 16px; padding: 12px 16px; font-size: 16px; }
+  #pad button { position: fixed; width: 88px; height: 88px; padding: 0; border-radius: 50%; opacity: 0.88; }
+  #pad button:active { opacity: 1; scale: 0.94; }
+  #flap { right: 20px; bottom: 124px; }
+  #dive { right: 84px; bottom: 32px; }
+  #stick { position: fixed; width: 120px; height: 120px; margin: -60px 0 0 -60px; border: 3px solid var(--cream); border-radius: 50%; background: #17462f59; pointer-events: none; }
+  #stick span { position: absolute; inset: 29px; border-radius: 50%; background: var(--chip); }
+  .touch:has(#menu[hidden]) #credit { pointer-events: none; }
+  .touch:has(#menu:not([hidden])) :is(.panel, #pad, #pause) { visibility: hidden; }
+  .touch #credit { left: 16px; right: auto; z-index: 1; }
+  .touch #flight { bottom: 38px; }
+  .touch #settings { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+  #settings button { font-size: 15px; padding: 10px 12px; background: none; color: var(--cream); border: 1px solid var(--cream); }
+  @media (max-width: 700px) { #compass { top: 76px; } h1 { font-size: 34px; } }
+  @media (max-width: 360px) {
+    #compass { gap: 8px; padding: 10px; font-size: 14px; }
+    #compass b { font-size: 18px; }
+    .touch #flight { flex-direction: column; gap: 0; }
+  }
+  @media (max-height: 480px) {
+    #menu { padding: 12px 16px; }
+    #card { padding: 16px 22px; max-width: 560px; max-height: 100%; overflow-y: auto; }
+    h1 { font-size: 30px; }
+    #message, dl { margin-bottom: 12px; }
+    .touch #settings { margin-top: 10px; }
+  }
+  @media (prefers-reduced-motion: reduce) { #toast.show { animation-timing-function: step-end; } }
+</style>
+<script type="importmap">{"imports": {"three": "./vendor/three.module.js"}}</script>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="score" class="panel">Chips <b id="count">0 / 17</b> &nbsp; <span id="time">0:00</span></div>
+<div id="compass" class="panel">
+  <svg id="arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 20 21 12 16.5 4 21Z"/></svg>
+  <span id="target"></span><b id="distance"></b>
+</div>
+<div id="flight" class="panel"><span><b id="speed">0</b> km/h</span><span><b id="altitude">0</b> m</span></div>
+<div id="edge" class="panel" hidden>That's the edge of the map. Turning back.</div>
+<div id="stick" hidden><span></span></div>
+<button id="pause" class="touch-only">Pause</button>
+<div id="pad" class="touch-only">
+  <button id="flap" data-key="Space">Flap</button>
+  <button id="dive" data-key="ShiftLeft">Dive</button>
+</div>
+<div id="toast" role="status"></div>
+<div id="credit">Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a></div>
+<div id="menu">
+  <div id="card">
+    <h1 id="title">Hot Chip Heist</h1>
+    <p id="message">You're a seagull. Sydney has seventeen packets of hot chips. Steal them all.</p>
+    <dl class="keyboard-only">
+      <dt>A / D</dt><dd>Bank left and right</dd>
+      <dt>W / S</dt><dd>Climb and descend</dd>
+      <dt>Space</dt><dd>Flap for speed and height</dd>
+      <dt>Shift</dt><dd>Tuck wings and dive</dd>
+      <dt>P, R, M, I</dt><dd>Pause, restart, mute, invert climb</dd>
+    </dl>
+    <dl class="touch-only">
+      <dt>Drag</dt><dd>Steer, climb and descend</dd>
+      <dt>Flap</dt><dd>Hold for speed and height</dd>
+      <dt>Dive</dt><dd>Hold to tuck wings and drop</dd>
+    </dl>
+    <button id="start" disabled>Loading Sydney…</button>
+    <div id="settings" class="touch-only">
+      <button id="restart" hidden>Restart</button>
+      <button id="sound">Sound: on</button>
+      <button id="invert">Drag up: climb</button>
+    </div>
+  </div>
+</div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
