@@ -54,14 +54,19 @@ body:has(#picker:not([hidden])) #credit { z-index: 3; }
 .touch.questing #score, .touch.questing #card dl { display: none; }
 .questing #edge { bottom: calc(190px + var(--inset-bottom)); }
 #album { position: fixed; inset: 0; z-index: 2; overflow-y: auto; padding: var(--inset-top) var(--inset-right) calc(24px + var(--inset-bottom)) var(--inset-left); background: var(--green); }
-#album > * { width: min(560px, 100% - 32px); margin-inline: auto; }
+#album > * { width: min(1120px, 100% - 32px); margin-inline: auto; }
 #album header { height: 64px; display: flex; align-items: center; justify-content: space-between; }
-#album article { margin-block: 8px 24px; padding: 20px; background: var(--cream); color: #2b1d00; border-radius: 4px; }
-#album canvas { display: block; width: 100%; margin-bottom: 16px; }
-#album h2 { margin: 0 0 4px; font-size: 28px; line-height: 1.1; }
-#album p { margin: 10px 0 0; }
-#album .place { font-size: 14px; color: #6b5320; }
-#album #quest { display: block; }
+#found { margin-left: 8px; color: var(--chip); }
+#postcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(310px, 100%), 1fr)); gap: 16px; }
+#album article { display: flex; flex-direction: column; padding: 18px; background: var(--cream); color: #2b1d00; border-radius: 4px; }
+#album canvas { display: block; width: 100%; margin-bottom: 14px; }
+#album h2 { margin: 0; font-size: 25px; line-height: 1.1; }
+#album article p { margin: 10px 0 0; }
+#album > p { margin-block: 0 16px; }
+#album article .place { margin-top: 4px; font-size: 14px; color: #6b5320; }
+#album article button { margin-top: auto; }
+#album article :nth-last-child(2) { margin-bottom: 18px; }
+#album article button:focus-visible { outline-color: var(--green); }
 .touch-only { display: none; }
 .touch .touch-only { display: revert; }
 .touch dl.touch-only { display: grid; }
@@ -76,6 +81,7 @@ body:has(#picker:not([hidden])) #credit { z-index: 3; }
 #flap { right: calc(20px + var(--inset-right)); bottom: calc(124px + var(--inset-bottom)); }
 #dive { right: calc(84px + var(--inset-right)); bottom: calc(32px + var(--inset-bottom)); }
 #poo { right: calc(132px + var(--inset-right)); bottom: calc(132px + var(--inset-bottom)); }
+#poo .ammo { position: absolute; top: -4px; right: -4px; min-width: 30px; height: 30px; padding: 0 7px; border-radius: 15px; background: var(--green); color: var(--cream); font-size: 16px; line-height: 30px; font-variant-numeric: tabular-nums; }
 #stick { position: fixed; width: 120px; height: 120px; margin: -60px 0 0 -60px; border: 3px solid var(--cream); border-radius: 50%; background: #17462f59; pointer-events: none; }
 #stick span { position: absolute; inset: 29px; border-radius: 50%; background: var(--chip); }
 .touch:has(#menu[hidden]) #credit { pointer-events: none; }

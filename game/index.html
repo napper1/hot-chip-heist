@@ -16,7 +16,7 @@
 </head>
 <body>
 <canvas id="view"></canvas>
-<div id="score" class="panel"><span class="heist-only">Chips <b id="count">0 / 17</b> &nbsp; </span><span class="keyboard-only">Poo <b class="ammo">2</b> &nbsp; </span><span id="time" class="heist-only">0:00</span></div>
+<div id="score" class="panel"><span class="heist-only">Chips <b id="count">0 / 17</b> &nbsp; </span><span class="keyboard-only">Splats left <b class="ammo">2</b> &nbsp; </span><span id="time" class="heist-only">0:00</span></div>
 <div id="compass" class="panel">
   <svg id="arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 20 21 12 16.5 4 21Z"/></svg>
   <span id="target"></span><b id="distance"></b>
@@ -28,7 +28,7 @@
 <button id="pause" class="touch-only">Pause</button>
 <div id="pad" class="touch-only">
   <button id="flap" data-key="Space">Flap</button>
-  <button id="poo">Poo <span class="ammo">2</span></button>
+  <button id="poo">Splat<span class="ammo">2</span></button>
   <button id="dive" data-key="ShiftLeft">Dive</button>
 </div>
 <div id="poocam" hidden></div>
@@ -51,7 +51,7 @@
       <dt>Drag</dt><dd>Steer, climb and descend</dd>
       <dt>Flap</dt><dd>Hold for speed and height</dd>
       <dt>Dive</dt><dd>Hold to tuck wings and drop</dd>
-      <dt>Poo</dt><dd>Tap to let one go (chips give you more)</dd>
+      <dt>Splat</dt><dd>Tap to drop a poo (chips give you more)</dd>
     </dl>
     <div id="actions">
       <button id="start" disabled>Loading Sydney…</button>
@@ -72,9 +72,9 @@
   <div id="map"><canvas></canvas></div>
 </div>
 <div id="album" hidden>
-  <header><strong>Secret Sydney</strong><button id="album-back" class="outline">Back</button></header>
-  <article></article>
-  <button id="quest"></button>
+  <header><strong>Secret Sydney <span id="found"></span></strong><button id="album-back" class="outline">Back</button></header>
+  <p>Each clue hides a packet of chips at a real Sydney secret. No beam of light and no arrow, so follow your nose: the smell gets stronger as you get closer.</p>
+  <div id="postcards"></div>
 </div>
 <script type="module" src="js/main.js"></script>
 </body>

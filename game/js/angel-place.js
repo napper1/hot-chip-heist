@@ -1,7 +1,7 @@
 import * as THREE from "three";
-import { buildPacket } from "./chips.js";
 import { addRoad, layerMaterial, MeshBuilder } from "./city.js";
 import { seededRandom } from "./geo.js";
+import { Hideout } from "./hideout.js";
 import { Beams } from "./landmarks.js";
 
 // The middle of the laneway between City Recital Hall and its southern neighbour.
@@ -13,10 +13,8 @@ const CAGES_PER_ROW = 6;
 const LOWEST_CAGE = 9;
 const CAGE_COLOURS = [0x3a3a3c, 0xb08a3e, 0xd9d4c6, 0x5d4a38, 0x7d8a86];
 const GUST_RADIUS = 9;
-const AWAKE_RADIUS = 250;
-// Scatters of dropped chips where the laneway meets the streets, as [x, z].
+// Where the laneway meets the streets.
 const CRUMBS = [[-501, 777], [-502, 790], [-515, 788], [-446.5, 786], [-446, 770], [-432, 772]];
-const CHIPS_PER_CRUMB = 7;
 
 function barsTexture() {
   const canvas = document.createElement("canvas");
@@ -47,21 +45,15 @@ function cageMaterial(colour) {
   return new THREE.MeshLambertMaterial({ color: colour, emissive: 0x3d3020, map: barsTexture(), alphaTest: 0.35, side: THREE.DoubleSide });
 }
 
-export class AngelPlace {
-  centre = new THREE.Vector3();
-  clock = 0;
-
-  constructor(scene, terrain) {
-    this.terrain = terrain;
-    const middle = this.along(0.5, 0);
-    this.centre.set(middle.x, terrain.heightAt(middle.x, middle.y), middle.y);
+export class AngelPlace extends Hideout {
+  constructor(scene, landmarks, terrain) {
+    super(scene, terrain, (WEST.x + EAST.x) / 2, (WEST.y + EAST.y) / 2);
     this.cages = this.placeCages();
     this.meshes = CAGE_SHAPES.map((geometry, shape) => this.buildCages(geometry, shape));
-    this.treasure = this.buildTreasure();
-    this.crumbs = this.buildCrumbs();
-    scene.add(...this.meshes, this.buildWires(), this.buildPaving(), this.treasure, this.crumbs);
-    this.showTreasure(false);
-    this.sway(0, null);
+    scene.add(...this.meshes, this.buildWires(), this.buildPaving());
+    this.hide(this.centre.clone().setY(this.centre.y + LOWEST_CAGE - 1.6), CRUMBS);
+    this.treasure.add(this.buildPrizeCage());
+    this.animate(0, null);
   }
 
   // A point part way along the laneway, offset from its middle towards the south.
@@ -129,44 +121,15 @@ export class AngelPlace {
     return paving.build(layerMaterial(-6));
   }
 
-  buildTreasure() {
-    const treasure = new THREE.Group();
+  buildPrizeCage() {
     const cage = new THREE.Mesh(CAGE_SHAPES[0], cageMaterial(0xe0a92e));
     cage.scale.setScalar(2.1);
-    const packet = buildPacket();
-    packet.scale.setScalar(0.34);
-    packet.position.y = -3.1;
-    treasure.add(cage, packet);
-    treasure.position.copy(this.centre).setY(this.centre.y + LOWEST_CAGE + 1.5);
-    return treasure;
-  }
-
-  buildCrumbs() {
-    const random = seededRandom(17);
-    const crumbs = new Beams();
-    for (const [x, z] of CRUMBS) {
-      for (let i = 0; i < CHIPS_PER_CRUMB; i++) {
-        const from = new THREE.Vector3(x + (random() - 0.5) * 4, 0, z + (random() - 0.5) * 4);
-        from.y = this.terrain.heightAt(from.x, from.z) + 0.75;
-        const angle = random() * Math.PI * 2;
-        crumbs.add(from, from.clone().add(new THREE.Vector3(Math.cos(angle) * 1.1, 0, Math.sin(angle) * 1.1)), 0.24);
-      }
-    }
-    return crumbs.build(0xffc83d);
-  }
-
-  showTreasure(isShown) {
-    this.treasure.visible = isShown;
-    this.crumbs.visible = isShown;
-  }
-
-  update(dt, gull) {
-    if (gull.distanceTo(this.centre) < AWAKE_RADIUS) this.sway(dt, gull);
+    cage.position.copy(this.prize).setY(this.prize.y + 3.1);
+    return cage;
   }
 
   // Cages drift in the breeze and swing hard when the gull rushes by.
-  sway(dt, gull) {
-    this.clock += dt;
+  animate(dt, gull) {
     const matrix = new THREE.Matrix4();
     const turn = new THREE.Quaternion();
     const tilt = new THREE.Euler();
@@ -180,6 +143,5 @@ export class AngelPlace {
       });
       mesh.instanceMatrix.needsUpdate = true;
     }
-    this.treasure.rotation.y = this.clock * 0.7;
   }
 }

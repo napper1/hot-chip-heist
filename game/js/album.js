@@ -5,37 +5,54 @@ function addText(parent, tag, text, className = "") {
   parent.append(node);
 }
 
-// The Secret Sydney album: a clue until the place is found, then its postcard.
+function buttonLabel({ active, found }) {
+  if (active) return "Keep looking";
+  return found ? "Fly it again" : "Start looking";
+}
+
+// The Secret Sydney album: each place is a clue until it's found, then a postcard.
 export class Album {
-  constructor(panel, takePhoto) {
+  constructor(panel, takePhoto, onChoose) {
     this.panel = panel;
-    this.card = panel.querySelector("article");
+    this.postcards = panel.querySelector("#postcards");
     this.takePhoto = takePhoto;
+    this.onChoose = onChoose;
   }
 
   get isOpen() {
     return !this.panel.hidden;
   }
 
-  open(quest) {
-    const { title, place, story, visit } = quest.details;
-    this.card.replaceChildren();
-    if (quest.found) {
-      this.card.append(this.takePhoto());
-      addText(this.card, "h2", title);
-      addText(this.card, "p", place, "place");
-      addText(this.card, "p", story);
-      addText(this.card, "p", visit);
-    } else {
-      addText(this.card, "h2", "Somewhere in Sydney…");
-      for (const clue of quest.clues) addText(this.card, "p", clue);
-      addText(this.card, "p", "No beam of light and no arrow this time. Follow your nose: the smell gets stronger as you get closer.", "place");
-    }
-    const button = this.panel.querySelector("#quest");
-    button.textContent = quest.active ? "Keep looking" : quest.found ? "Fly it again" : "Start looking";
+  open(quests, latest = null) {
+    const found = quests.filter((quest) => quest.found).length;
+    this.panel.querySelector("#found").textContent = `${found} of ${quests.length} found`;
+    const cards = quests.map((quest) => this.buildCard(quest));
+    this.postcards.replaceChildren(...cards);
     this.panel.hidden = false;
     this.panel.scrollTop = 0;
-    button.focus();
+    this.panel.querySelector("#album-back").focus();
+    if (latest) cards[quests.indexOf(latest)].scrollIntoView({ block: "center" });
+  }
+
+  buildCard(quest) {
+    const { teaser, title, place, story, visit } = quest.details;
+    const card = document.createElement("article");
+    if (quest.found) {
+      card.append(this.takePhoto(quest));
+      addText(card, "h2", title);
+      addText(card, "p", place, "place");
+      addText(card, "p", story);
+      addText(card, "p", visit);
+    } else {
+      addText(card, "h2", teaser);
+      addText(card, "p", "Somewhere in Sydney", "place");
+      for (const clue of quest.clues) addText(card, "p", clue);
+    }
+    const button = document.createElement("button");
+    button.textContent = buttonLabel(quest);
+    button.addEventListener("click", () => this.onChoose(quest));
+    card.append(button);
+    return card;
   }
 
   close() {
