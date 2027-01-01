@@ -27,6 +27,7 @@ On a phone you can install it: Share, then Add to Home Screen on iPhone, or the 
 ## Where to tune things
 
 - Flight feel: constants at the top of `game/js/bird.js`, and `update()`
+- The gull's shape and colours: `game/js/gull.js`
 - Touch steering: `game/js/touch.js`
 - Chip locations: `game/js/chips.js`
 - Poo: ammo and splats in `game/js/poo.js`, and how joggers react in `game/js/running.js`
