@@ -92,6 +92,7 @@ export class Picker {
     context.strokeStyle = "#ffffff";
     for (const [roadWidth, points] of this.city.roads) if (roadWidth >= 10) this.line(context, points, 2, roadWidth);
     for (const [roadWidth, points] of this.city.elevated) this.line(context, points, 3, roadWidth);
+    this.line(context, this.city.pyrmontBridge, 2, 15);
     for (const { name, points } of this.city.runs) {
       context.strokeStyle = ROUTE_COLOURS[name];
       this.line(context, points, 2, 3.5 / this.scale);

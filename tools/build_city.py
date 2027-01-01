@@ -37,6 +37,9 @@ FORECOURT_REGION = [
     (40, -165), (52, -150), (70, -146), (86, -152), (100, -172), (118, -160), (157, -180),
     (215, -165), (250, -176), (262, -190), (290, -440), (60, -440),
 ]
+# Pyrmont Bridge is modelled by hand, along with its control cabin, stair roofs and link to the wharf.
+PYRMONT_BRIDGE_IDS = {143655273, 275155409, 369957949, 826091625, 1314141495, 1314141496}
+PYRMONT_BRIDGE_ENDS = [(-1325.8, 1136.5), (-957.5, 1211.9)]
 BRIDGE_LAYER_HEIGHT = 6
 BRIDGE_SLOPE = 0.1
 ANZAC_IDS = {847868257, 847868258}
@@ -242,6 +245,8 @@ for polygon, tags, element_id in footprints + parts:
         if covering_parts and unary_union(covering_parts).intersection(polygon).area > polygon.area * 0.6:
             continue
     height = building_height(tags, polygon.area, rng)
+    if element_id in PYRMONT_BRIDGE_IDS:
+        continue
     base = number(tags.get("min_height")) or (number(tags.get("building:min_level")) or 0) * 3.3
     if element_id in PYLON_PART_IDS:
         base = 0
@@ -371,7 +376,8 @@ def ground_under(building: list) -> list[float]:
     return [round(level, 1), round(min(own_levels), 1)]
 
 
-cells, shore_pieces = shore_cells(terrain, land)
+land_polygons = [p for p in polygons_in(land) if p.area > 30]
+cells, shore_pieces = shore_cells(terrain, unary_union(land_polygons))
 city = {
     "bounds": [round(v) for v in area_box.bounds],
     "terrain": {
@@ -383,10 +389,11 @@ city = {
         "cells": cells,
         "shore": [rings(p) for piece in shore_pieces for p in polygons_in(piece) if p.area > 0.05],
     },
-    "land": [rings(p) for p in polygons_in(land) if p.area > 30],
+    "land": [rings(p) for p in land_polygons],
     "parks": [rings(p) for p in park_polygons],
     "roads": roads,
-    "elevated": elevated,
+    "elevated": [road for road, b in zip(elevated, bridges) if b["id"] not in PYRMONT_BRIDGE_IDS],
+    "pyrmontBridge": [v for end in PYRMONT_BRIDGE_ENDS for v in end],
     "buildings": [[*b, *ground_under(b)] for b in buildings],
     "operaBase": opera_base,
     "operaSteps": {"corners": [round(v, 2) for corner in step_corners for v in corner], "count": len(opera_steps)},

@@ -6,7 +6,7 @@ const DECK_Y = 55;
 const PANELS = 28;
 const STEEL = 0x6f7a80;
 
-class Beams {
+export class Beams {
   matrices = [];
 
   add(from, to, thickness, depth = thickness) {
