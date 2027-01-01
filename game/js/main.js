@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { Benny } from "./benny.js";
 import { Bird } from "./bird.js";
 import { ChipHunt } from "./chips.js";
 import { buildCity } from "./city.js";
@@ -38,6 +39,7 @@ class Game {
     const terrain = new Terrain(city.terrain);
     this.collider = buildCity(this.scene, city, terrain);
     const landmarks = buildLandmarks(this.scene, city, terrain);
+    this.benny = new Benny(this.scene, landmarks, terrain);
     this.bird = new Bird(this.scene, this.collider, landmarks);
     this.chips = new ChipHunt(this.scene, this.collider);
     this.thermals = new Thermals(this.scene);
@@ -50,6 +52,7 @@ class Game {
 
   reset() {
     this.chips.reset();
+    this.benny.reset();
     this.elapsed = 0;
     this.placeBird();
   }
@@ -140,6 +143,7 @@ class Game {
       this.bird.update(dt, this.controls(), this.thermals.liftAt(this.bird.position));
       this.keepInBounds(dt);
       const stolen = this.chips.update(dt, this.bird.position);
+      if (this.benny.update(dt, this.bird.position)) this.showToast("You found Benny the seal!");
       if (stolen) this.celebrate(stolen);
       this.updateHud();
     }
@@ -151,12 +155,16 @@ class Game {
 
   celebrate({ name }) {
     this.wind.chime();
+    this.showToast(`Chips stolen: ${name}`);
+    if (!this.chips.remaining.length) this.win();
+  }
+
+  showToast(text) {
     const toast = element("toast");
-    toast.textContent = `Chips stolen: ${name}`;
+    toast.textContent = text;
     toast.classList.remove("show");
     void toast.offsetWidth;
     toast.classList.add("show");
-    if (!this.chips.remaining.length) this.win();
   }
 
   keepInBounds(dt) {
