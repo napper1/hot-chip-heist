@@ -10,7 +10,7 @@ Play it at https://napper1.github.io/hot-chip-heist/, or run it locally:
 
 Then open http://localhost:8137.
 
-Keyboard controls are listed in the menu. On a touchscreen, drag anywhere to steer and hold the Flap and Dive buttons.
+Keyboard controls are listed in the menu. On a touchscreen, drag anywhere to steer and hold the Flap and Dive buttons. "Pick a spot" in the menu (or `T`) opens a map to start flying from anywhere.
 
 ## Rebuild the city
 
