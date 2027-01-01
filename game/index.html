@@ -34,6 +34,7 @@
       <dt>W / S</dt><dd>Climb and descend</dd>
       <dt>Space</dt><dd>Flap for speed and height</dd>
       <dt>Shift</dt><dd>Tuck wings and dive</dd>
+      <dt>T</dt><dd>Pick a spot on the map</dd>
       <dt>P, R, M, I</dt><dd>Pause, restart, mute, invert climb</dd>
     </dl>
     <dl class="touch-only">
@@ -41,13 +42,20 @@
       <dt>Flap</dt><dd>Hold for speed and height</dd>
       <dt>Dive</dt><dd>Hold to tuck wings and drop</dd>
     </dl>
-    <button id="start" disabled>Loading Sydney…</button>
+    <div id="actions">
+      <button id="start" disabled>Loading Sydney…</button>
+      <button id="spot" class="outline" disabled>Pick a spot</button>
+    </div>
     <div id="settings" class="touch-only">
-      <button id="restart" hidden>Restart</button>
-      <button id="sound">Sound: on</button>
-      <button id="invert">Drag up: climb</button>
+      <button id="restart" class="outline" hidden>Restart</button>
+      <button id="sound" class="outline">Sound: on</button>
+      <button id="invert" class="outline">Drag up: climb</button>
     </div>
   </div>
+</div>
+<div id="picker" hidden>
+  <header><strong>Pick a spot to fly from</strong><button id="back" class="outline">Back</button></header>
+  <div id="map"><canvas></canvas></div>
 </div>
 <script type="module" src="js/main.js"></script>
 </body>

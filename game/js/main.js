@@ -5,6 +5,7 @@ import { buildCity } from "./city.js";
 import { Environment } from "./environment.js";
 import { project } from "./geo.js";
 import { buildLandmarks } from "./landmarks.js";
+import { Picker } from "./picker.js";
 import { Thermals } from "./thermals.js";
 import { TouchControls } from "./touch.js";
 import { Wind } from "./wind.js";
@@ -22,6 +23,7 @@ class Game {
   elapsed = 0;
   inverted = false;
   cameraYaw = 0;
+  launch = { ...project(151.2215, -33.8555), y: 75, yaw: -1.75 };
 
   constructor(city) {
     this.bounds = city.bounds;
@@ -38,23 +40,48 @@ class Game {
     this.thermals = new Thermals(this.scene);
     this.wind = new Wind();
     this.touch = new TouchControls(element("view"), element("stick"), document.querySelectorAll("[data-key]"), keys);
+    this.picker = new Picker(element("picker"), city, (x, z) => this.teleport(x, z));
     this.resize();
     this.reset();
   }
 
   reset() {
-    const { x, z } = project(151.2215, -33.8555);
-    this.bird.reset(new THREE.Vector3(x, 75, z), -1.75);
     this.chips.reset();
     this.elapsed = 0;
+    this.placeBird();
+  }
+
+  placeBird() {
+    const { x, y, z, yaw } = this.launch;
+    this.bird.reset(new THREE.Vector3(x, y, z), yaw);
     this.cameraYaw = this.bird.yaw;
     this.bird.animate(0);
     this.placeCamera(1, true);
     this.updateHud();
   }
 
+  // Chips already stolen and the clock carry over mid-game.
+  teleport(mapX, mapZ) {
+    if (this.state === "won") this.reset();
+    const [west, north, east, south] = this.bounds;
+    const inset = EDGE_MARGIN + 50;
+    const x = THREE.MathUtils.clamp(mapX, west + inset, east - inset);
+    const z = THREE.MathUtils.clamp(mapZ, north + inset, south - inset);
+    const y = Math.max(75, this.bird.skylineAt(x, z) + 20);
+    const target = this.chips.nearest(new THREE.Vector3(x, y, z)).packet.position;
+    this.launch = { x, y, z, yaw: Math.atan2(target.x - x, z - target.z) };
+    this.placeBird();
+    this.start();
+  }
+
+  openPicker() {
+    this.pause();
+    this.picker.open(this.bird, this.chips.remaining);
+  }
+
   start() {
     if (this.state === "won") this.reset();
+    this.picker.close();
     this.state = "flying";
     this.wind.start();
     element("menu").hidden = true;
@@ -187,6 +214,7 @@ class Game {
     this.renderer.setSize(innerWidth, innerHeight, false);
     this.camera.aspect = innerWidth / innerHeight;
     this.camera.updateProjectionMatrix();
+    if (this.picker.isOpen) this.picker.draw();
   }
 
   render() {
@@ -204,6 +232,11 @@ function bindInput(game) {
     if (game.state === "flying" && /^(Space|Arrow)/.test(event.code)) event.preventDefault();
     keys.add(event.code);
     if (event.repeat) return;
+    if (game.picker.isOpen) {
+      if (event.code === "Escape" || event.code === "KeyT") game.picker.close();
+      return;
+    }
+    if (event.code === "KeyT") game.openPicker();
     if (event.code === "Escape" || event.code === "KeyP") game.state === "paused" ? game.start() : game.pause();
     if (event.code === "KeyR" && game.state === "flying") game.reset();
     if (event.code === "KeyI") game.toggleInvert();
@@ -219,6 +252,8 @@ function bindInput(game) {
   document.addEventListener("visibilitychange", () => document.hidden && suspend());
   addEventListener("resize", () => game.resize());
   element("start").addEventListener("click", () => game.start());
+  element("spot").addEventListener("click", () => game.openPicker());
+  element("back").addEventListener("click", () => game.picker.close());
   element("pause").addEventListener("click", () => game.pause());
   element("sound").addEventListener("click", () => game.toggleSound());
   element("invert").addEventListener("click", () => game.toggleInvert());
@@ -238,6 +273,7 @@ async function main() {
   window.game = game;
   bindInput(game);
   element("start").disabled = false;
+  element("spot").disabled = false;
   element("start").textContent = "Take off";
   element("start").focus();
 

@@ -152,6 +152,23 @@ export class Bird {
     if (Math.abs(away) > Math.PI / 2 - 0.15) this.yaw += Math.sign(away) * 5 * dt;
   }
 
+  // Height of the tallest thing within about 120 m.
+  skylineAt(x, z) {
+    const down = new THREE.Vector3(0, -1, 0);
+    let top = this.collider.roofAt(x, z);
+    for (const radius of [0, 20, 45, 80, 120]) {
+      for (let angle = 0; angle < Math.PI * 2; angle += Math.PI / 8) {
+        const px = x + Math.sin(angle) * radius;
+        const pz = z + Math.cos(angle) * radius;
+        this.raycaster.set(new THREE.Vector3(px, MAX_ALTITUDE, pz), down);
+        this.raycaster.far = MAX_ALTITUDE;
+        const [hit] = this.raycaster.intersectObject(this.landmarks, true);
+        top = Math.max(top, this.collider.roofAt(px, pz), hit ? hit.point.y : 0);
+      }
+    }
+    return top;
+  }
+
   castLandmarks(direction, distance) {
     this.raycaster.set(this.position, direction);
     this.raycaster.far = distance;
