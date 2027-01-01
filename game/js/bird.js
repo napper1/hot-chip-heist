@@ -1,6 +1,6 @@
 import * as THREE from "three";
 
-const GRAVITY = 14;
+export const GRAVITY = 14;
 const DRAG = 0.0034;
 const STALL_SPEED = 10;
 const MAX_ALTITUDE = 620;
@@ -55,6 +55,23 @@ function buildModel() {
   });
   model.scale.setScalar(MODEL_SCALE);
   return { model, wings };
+}
+
+// The nearest surface along a ray, with its normal facing back at the start.
+export function castSolid(raycaster, solids, origin, direction, distance) {
+  raycaster.set(origin, direction);
+  raycaster.far = distance;
+  const [hit] = raycaster.intersectObjects(solids, true);
+  if (!hit) return null;
+  const normal = hit.face.normal.clone();
+  if (hit.instanceId !== undefined) {
+    const matrix = new THREE.Matrix4();
+    hit.object.getMatrixAt(hit.instanceId, matrix);
+    normal.applyNormalMatrix(new THREE.Matrix3().getNormalMatrix(matrix));
+  }
+  normal.transformDirection(hit.object.matrixWorld);
+  if (normal.dot(direction) > 0) normal.negate();
+  return { point: hit.point, normal, object: hit.object };
 }
 
 export class Bird {
@@ -118,7 +135,7 @@ export class Bird {
   move(dt) {
     const travel = this.velocity.length() * dt;
     const direction = this.velocity.clone().normalize();
-    const hit = this.castLandmarks(direction, travel + RADIUS);
+    const hit = castSolid(this.raycaster, [this.landmarks], this.position, direction, travel + RADIUS);
     let contact = null;
     let wallNormal = this.collider.wallNormal;
     if (hit) {
@@ -174,22 +191,6 @@ export class Bird {
       }
     }
     return top;
-  }
-
-  castLandmarks(direction, distance) {
-    this.raycaster.set(this.position, direction);
-    this.raycaster.far = distance;
-    const [hit] = this.raycaster.intersectObject(this.landmarks, true);
-    if (!hit) return null;
-    const normal = hit.face.normal.clone();
-    if (hit.instanceId !== undefined) {
-      const matrix = new THREE.Matrix4();
-      hit.object.getMatrixAt(hit.instanceId, matrix);
-      normal.applyNormalMatrix(new THREE.Matrix3().getNormalMatrix(matrix));
-    }
-    normal.transformDirection(hit.object.matrixWorld);
-    if (normal.dot(direction) > 0) normal.negate();
-    return { point: hit.point, normal };
   }
 
   animate(dt) {

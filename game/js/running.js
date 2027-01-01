@@ -24,6 +24,13 @@ const SHIRTS = [0xff5a36, 0x1fb5c9, 0xf4e04d, 0xe83e8c, 0x7bd148, 0xffffff, 0x3a
 const SHORTS = [0x1c1f27, 0x23304f, 0x4a4f58, 0x7a1f3d];
 const SKINS = [0xf0c8a4, 0xd9a679, 0xa8714a, 0x6f4630];
 const HAIRS = [0x1d1511, 0x4a2f1c, 0x9a6a35, 0xd9b36a];
+const POO = [0xfaf8ef];
+const CHEST_HEIGHT = 1.7;
+const HIT_RADIUS = 2.5;
+const FIST_TIME = 2.2;
+const SPRINT_TIME = 8;
+const SPRINT_PACE = 2.2;
+const NOWHERE = new THREE.Matrix4().makeScale(0, 0, 0);
 const UP = new THREE.Vector3(0, 1, 0);
 const ONE = new THREE.Vector3(1, 1, 1);
 
@@ -97,6 +104,7 @@ const PARTS = {
   hips: { shape: capsule(0.15, 0.08, 0).scale(1.12, 1, 0.85), colours: SHORTS, count: 1 },
   head: { shape: new THREE.SphereGeometry(0.115, 8, 6).scale(0.9, 1.15, 1).translate(0, 0.75, 0.03), colours: SKINS, count: 1 },
   hair: { shape: new THREE.SphereGeometry(0.125, 8, 6).scale(0.95, 1, 1).translate(0, 0.79, -0.02), colours: HAIRS, count: 1 },
+  poo: { shape: new THREE.SphereGeometry(0.17, 8, 6).scale(1, 0.6, 1.1).translate(0, 0.89, 0), colours: POO, count: 1 },
   thigh: { shape: capsule(0.07, 0.34, -0.22), colours: SKINS, count: 2 },
   leg: { shape: capsule(0.05, 0.34, -0.2), colours: SKINS, count: 2 },
   shoe: { shape: new THREE.BoxGeometry(0.1, 0.09, 0.27).translate(0, -0.43, 0.06), colours: SHIRTS, count: 2 },
@@ -104,8 +112,14 @@ const PARTS = {
   forearm: { shape: capsule(0.038, 0.2, -0.12), colours: SKINS, count: 2 },
 };
 
+function paceOf({ sinceHit }) {
+  if (sinceHit < FIST_TIME) return 0;
+  return sinceHit < FIST_TIME + SPRINT_TIME ? SPRINT_PACE : 1;
+}
+
 class Runners {
   clock = 0;
+  nearby = [];
   body = new THREE.Matrix4();
   joint = new THREE.Matrix4();
   limb = new THREE.Matrix4();
@@ -117,11 +131,13 @@ class Runners {
       Array.from({ length: Math.round(route.length / RUNNER_SPACING) }, () => ({
         route,
         // An out-and-back lap covers the route twice, once each way.
-        start: random() * route.length * 2,
+        run: random() * route.length * 2,
         speed: 2.7 + random() * 1.8,
         phase: random() * Math.PI * 2,
         direction: random() < 0.5 ? -1 : 1,
-        look: new Map([SHIRTS, SHORTS, SKINS, HAIRS].map((colours) => [colours, new THREE.Color(colours[Math.floor(random() * colours.length)])])),
+        chest: new THREE.Vector3(),
+        sinceHit: Infinity,
+        look: new Map([SHIRTS, SHORTS, SKINS, HAIRS, POO].map((colours) => [colours, new THREE.Color(colours[Math.floor(random() * colours.length)])])),
       })),
     );
     this.meshes = {};
@@ -137,14 +153,27 @@ class Runners {
   }
 
   // Where a runner is along the route, and which way they face.
-  progress({ route, start, speed, direction }) {
-    const run = start + this.clock * speed;
+  progress({ route, run, direction }) {
     if (route.isLoop) {
       const lap = run % route.length;
       return direction > 0 ? { distance: lap, direction } : { distance: route.length - lap, direction };
     }
     const lap = run % (route.length * 2);
     return lap < route.length ? { distance: lap, direction: 1 } : { distance: route.length * 2 - lap, direction: -1 };
+  }
+
+  reset() {
+    for (const runner of this.runners) runner.sinceHit = Infinity;
+  }
+
+  // Each jogger only cops it once.
+  hit(path) {
+    const closest = new THREE.Vector3();
+    const victim = this.nearby.find(({ chest, sinceHit }) =>
+      sinceHit === Infinity && path.closestPointToPoint(chest, true, closest).distanceTo(chest) < HIT_RADIUS);
+    if (!victim) return false;
+    victim.sinceHit = 0;
+    return true;
   }
 
   // Returns a part's place in the world, hung from a parent joint and swung about its side-to-side axis.
@@ -156,17 +185,19 @@ class Runners {
   // Only runners near the gull are drawn, packed into the first instances.
   update(dt, gull) {
     this.clock += dt;
-    let drawn = 0;
+    this.nearby = [];
     for (const runner of this.runners) {
+      runner.sinceHit += dt;
+      runner.run += runner.speed * paceOf(runner) * dt;
       const place = this.progress(runner);
       const [x, z] = runner.route.at(place.distance);
       if (Math.hypot(x - gull.x, z - gull.z) > VISIBLE_DISTANCE) continue;
-      this.dress(runner, drawn);
-      this.pose(runner, place, drawn);
-      drawn++;
+      this.dress(runner, this.nearby.length);
+      this.pose(runner, place, this.nearby.length, gull);
+      this.nearby.push(runner);
     }
     for (const [name, mesh] of Object.entries(this.meshes)) {
-      mesh.count = drawn * PARTS[name].count;
+      mesh.count = this.nearby.length * PARTS[name].count;
       mesh.instanceMatrix.needsUpdate = true;
       mesh.instanceColor.needsUpdate = true;
     }
@@ -178,36 +209,44 @@ class Runners {
     }
   }
 
-  pose({ route, speed, phase }, { distance, direction }, i) {
+  // Soiled joggers stop to shake a fist at the gull, then sprint off.
+  pose(runner, { distance, direction }, i, gull) {
+    const { route, run, phase, chest, sinceHit } = runner;
+    const isShakingFist = sinceHit < FIST_TIME;
+    const effort = isShakingFist ? 0 : 1;
     const [behindX, behindZ] = route.at(distance - direction * 1.5);
     const [aheadX, aheadZ] = route.at(distance + direction * 1.5);
     const heading = Math.atan2(aheadX - behindX, aheadZ - behindZ);
     const [pathX, pathZ] = route.at(distance);
     const x = pathX + Math.cos(heading) * KEEP_LEFT;
     const z = pathZ - Math.sin(heading) * KEEP_LEFT;
-    const stride = phase + (this.clock * speed * Math.PI) / (STRIDE * RUNNER_SCALE);
-    const bounce = Math.abs(Math.cos(stride)) * 0.06;
+    const stride = phase + (run * Math.PI) / (STRIDE * RUNNER_SCALE);
+    const bounce = Math.abs(Math.cos(stride)) * 0.06 * effort;
+    const facing = isShakingFist ? Math.atan2(gull.x - x, gull.z - z) : heading;
     const ground = this.terrain.heightAt(x, z) + PATH_LIFT;
+    chest.set(x, ground + CHEST_HEIGHT, z);
     const { meshes, body, joint, limb } = this;
     body.compose(
       new THREE.Vector3(x, ground + (0.88 + bounce) * RUNNER_SCALE, z),
-      new THREE.Quaternion().setFromAxisAngle(UP, heading),
+      new THREE.Quaternion().setFromAxisAngle(UP, facing),
       ONE.clone().multiplyScalar(RUNNER_SCALE),
     );
     meshes.hips.setMatrixAt(i, body);
     this.hang(body, 0, 0, 0.1, joint);
     for (const name of ["torso", "head", "hair"]) meshes[name].setMatrixAt(i, joint);
+    meshes.poo.setMatrixAt(i, sinceHit === Infinity ? NOWHERE : joint);
     for (const [n, side] of [-1, 1].entries()) {
-      const swing = Math.sin(stride) * side;
-      const lift = Math.max(0, Math.cos(stride) * side);
+      const isFist = isShakingFist && side === 1;
+      const swing = Math.sin(stride) * side * effort;
+      const lift = Math.max(0, Math.cos(stride) * side) * effort;
       this.hang(body, side * 0.09, -0.02, -swing * 0.65 - 0.15, joint);
       meshes.thigh.setMatrixAt(i * 2 + n, joint);
       this.hang(joint, 0, -0.43, 0.25 + lift * 1.2, limb);
       meshes.leg.setMatrixAt(i * 2 + n, limb);
       meshes.shoe.setMatrixAt(i * 2 + n, limb);
-      this.hang(body, side * 0.22, 0.52, swing * 0.7 + 0.1, joint);
+      this.hang(body, side * 0.22, 0.52, isFist ? -2.7 : swing * 0.7 + 0.1, joint);
       meshes.arm.setMatrixAt(i * 2 + n, joint);
-      this.hang(joint, 0, -0.26, -1.5, limb);
+      this.hang(joint, 0, -0.26, isFist ? Math.sin(this.clock * 20) * 0.5 - 0.5 : -1.5, limb);
       meshes.forearm.setMatrixAt(i * 2 + n, limb);
     }
   }
