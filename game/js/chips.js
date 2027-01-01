@@ -13,7 +13,7 @@ const LOCATIONS = [
   ["Royal Botanic Garden", 151.2165, -33.864, 16],
   ["Hyde Park", 151.2118, -33.871, 16],
   ["Sydney Tower", 151.20925, -33.8705, 282],
-  ["Darling Harbour", 151.2005, -33.8705, 12],
+  ["Darling Harbour", 151.2005, -33.8705, 19],
   ["Barangaroo Reserve", 151.201, -33.8572, 20],
   ["Pirrama Park, Pyrmont", 151.1915, -33.8642, 16],
   ["Anzac Bridge", 151.18542, -33.86914, 60],

@@ -8,6 +8,7 @@ import { project } from "./geo.js";
 import { buildLandmarks } from "./landmarks.js";
 import { keepForOffline } from "./offline.js";
 import { Picker } from "./picker.js";
+import { PyrmontBridge } from "./pyrmont.js";
 import { RunningRoutes } from "./running.js";
 import { Terrain } from "./terrain.js";
 import { Thermals } from "./thermals.js";
@@ -41,6 +42,7 @@ class Game {
     this.collider = buildCity(this.scene, city, terrain);
     const landmarks = buildLandmarks(this.scene, city, terrain);
     this.benny = new Benny(this.scene, landmarks, terrain);
+    this.pyrmontBridge = new PyrmontBridge(this.scene, landmarks, city, terrain);
     this.running = new RunningRoutes(this.scene, landmarks, city, terrain);
     this.bird = new Bird(this.scene, this.collider, landmarks);
     this.chips = new ChipHunt(this.scene, this.collider);
@@ -150,7 +152,9 @@ class Game {
       this.updateHud();
     }
     this.thermals.update(dt);
-    this.running.update(this.state === "paused" ? 0 : dt, this.bird.position);
+    const sceneryStep = this.state === "paused" ? 0 : dt;
+    this.pyrmontBridge.update(sceneryStep);
+    this.running.update(sceneryStep, this.bird.position);
     this.placeCamera(dt);
     this.environment.update(dt, this.camera, this.bird.position);
     this.wind.update(this.bird.speed, this.state !== "flying");
