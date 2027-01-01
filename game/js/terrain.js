@@ -57,8 +57,9 @@ export class Terrain {
     for (const rings of this.shore) builder.polygon(rings, colour, (x, z) => this.heightAt(x, z), (x, z) => this.normalAt(x, z));
   }
 
+  // Texture coordinates are in metres.
   addVertex(builder, [x, z], lift, colour) {
-    return builder.vertex(x, this.heightAt(x, z) + lift, z, this.normalAt(x, z), 0, 0, colour);
+    return builder.vertex(x, this.heightAt(x, z) + lift, z, this.normalAt(x, z), x, z, colour);
   }
 
   // Lays an upward-facing triangle over the hills, splitting it until it hugs them.

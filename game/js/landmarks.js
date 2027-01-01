@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { MeshBuilder } from "./city.js";
 import { GROUND_Y, project } from "./geo.js";
+import { buildSail, sailMaterials } from "./opera-sails.js";
 
 export class Beams {
   matrices = [];
@@ -22,62 +23,6 @@ export class Beams {
     mesh.receiveShadow = true;
     return mesh;
   }
-}
-
-// A spherical triangle through three points, as Utzon derived the real shells.
-function sphericalTriangle(a, b, c, radius, outward) {
-  const ab = b.clone().sub(a);
-  const ac = c.clone().sub(a);
-  const normal = ab.clone().cross(ac);
-  const toCentre = ac.clone().multiplyScalar(ab.lengthSq()).sub(ab.clone().multiplyScalar(ac.lengthSq()));
-  const circumcentre = a.clone().add(normal.clone().cross(toCentre).divideScalar(-2 * normal.lengthSq()));
-  const circumradius = circumcentre.distanceTo(a);
-  normal.normalize();
-  if (normal.dot(outward) < 0) normal.negate();
-  const sphereRadius = Math.max(radius, circumradius * 1.05);
-  const centre = circumcentre.addScaledVector(normal, -Math.sqrt(sphereRadius ** 2 - circumradius ** 2));
-
-  const steps = 10;
-  const positions = [];
-  const point = (i, j) => {
-    const u = i / steps;
-    const v = j / steps;
-    const p = a.clone().multiplyScalar(1 - u).addScaledVector(b, u - v).addScaledVector(c, v);
-    return p.sub(centre).setLength(sphereRadius).add(centre);
-  };
-  const push = (...points) => points.forEach((p) => positions.push(p.x, p.y, p.z));
-  for (let i = 0; i < steps; i++) {
-    for (let j = 0; j <= i; j++) {
-      push(point(i, j), point(i + 1, j), point(i + 1, j + 1));
-      if (j < i) push(point(i, j), point(i + 1, j + 1), point(i, j + 1));
-    }
-  }
-  return positions;
-}
-
-function shell(height, halfWidth, length, lean) {
-  const peak = new THREE.Vector3(0, height, -lean);
-  const tail = new THREE.Vector3(0, 0, length);
-  const positions = [];
-  for (const side of [-1, 1]) {
-    const foot = new THREE.Vector3(side * halfWidth, 0, length * 0.3);
-    positions.push(...sphericalTriangle(peak, foot, tail, 75, new THREE.Vector3(side, 0.6, 0)));
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-  geometry.computeVertexNormals();
-  return geometry;
-}
-
-function glassMouth(height, halfWidth, length, lean) {
-  const geometry = new THREE.BufferGeometry();
-  const top = [0, height * 0.9, -lean * 0.3];
-  const left = [-halfWidth * 0.97, 0, length * 0.28];
-  const right = [halfWidth * 0.97, 0, length * 0.28];
-  const front = [0, 0, -lean * 0.4];
-  geometry.setAttribute("position", new THREE.Float32BufferAttribute([...top, ...left, ...front, ...top, ...front, ...right], 3));
-  geometry.computeVertexNormals();
-  return geometry;
 }
 
 const PODIUM_HEIGHT = 11;
@@ -177,9 +122,8 @@ function buildPodiumWindows(outline) {
 }
 
 function buildOperaHouse({ operaBase, operaSteps, forecourt }) {
-  const tiles = new THREE.MeshStandardMaterial({ color: 0xfaf5e9, roughness: 0.35, side: THREE.DoubleSide });
-  const glass = new THREE.MeshStandardMaterial({ color: 0x6b5340, roughness: 0.25, metalness: 0.3, side: THREE.DoubleSide });
-  const granite = new THREE.MeshLambertMaterial({ color: 0xc39f85 });
+  const materials = sailMaterials();
+  const granite = new THREE.MeshLambertMaterial({ color: 0xc39f85, map: pavingTexture() });
   const group = new THREE.Group();
 
   group.add(buildForecourt(forecourt), buildGrandSteps(operaSteps));
@@ -198,14 +142,12 @@ function buildOperaHouse({ operaBase, operaSteps, forecourt }) {
     [60, 30, 15, 34, 12, false],
     [32, 42, 20, 42, 14, false],
     [0, 55, 24, 50, 15, false],
-    [-45, 30, 17, 40, 8, true],
+    [-58, 30, 17, 40, 8, true],
   ];
   const addHall = (x, z, turn, scale, hallSails) => {
     const hall = new THREE.Group();
     for (const [offset, height, halfWidth, length, lean, facesSouth] of hallSails) {
-      const sail = new THREE.Group();
-      sail.add(new THREE.Mesh(shell(height, halfWidth, length, lean), tiles));
-      sail.add(new THREE.Mesh(glassMouth(height, halfWidth, length, lean), glass));
+      const sail = buildSail(materials, height, halfWidth, length, lean);
       sail.position.z = -offset;
       if (facesSouth) sail.rotation.y = Math.PI;
       hall.add(sail);
@@ -218,8 +160,9 @@ function buildOperaHouse({ operaBase, operaSteps, forecourt }) {
   addHall(176, -312, -0.13, 1, sails);
   addHall(225, -312, -0.2, 0.84, sails);
   addHall(150, -271, -0.16, 0.45, [sails[1], [-30, 26, 16, 34, 8, true]]);
+  // The lining casts each sail's shadow, which keeps the tiles free of shadow ripples.
   group.traverse((node) => {
-    if (node.isMesh) node.castShadow = true;
+    if (node.isMesh) node.castShadow = node.material !== materials.tiles;
   });
   return group;
 }

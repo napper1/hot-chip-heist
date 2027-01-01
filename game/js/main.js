@@ -35,6 +35,7 @@ class Game {
   state = "ready";
   elapsed = 0;
   inverted = false;
+  knowsThermals = false;
   cameraYaw = 0;
   launch = { ...project(151.2215, -33.8555), y: 75, yaw: -1.75 };
 
@@ -161,12 +162,14 @@ class Game {
   step(dt) {
     if (this.state === "flying") {
       this.elapsed += dt;
-      this.bird.update(dt, this.controls(), this.thermals.liftAt(this.bird.position));
+      const lift = this.thermals.liftAt(this.bird.position);
+      this.bird.update(dt, this.controls(), lift);
       this.keepInBounds(dt);
       const stolen = this.chips.update(dt, this.bird.position);
       if (this.benny.update(dt, this.bird.position)) this.showToast("You found Benny the seal!");
       for (const landing of this.poo.update(dt)) this.land(landing);
       if (stolen) this.celebrate(stolen);
+      if (lift && !this.knowsThermals) this.explainThermals();
       this.updateHud();
     }
     this.thermals.update(dt);
@@ -187,6 +190,13 @@ class Game {
   land({ target, position }) {
     this.wind.splat(position.distanceTo(this.bird.position));
     if (target === "jogger") this.showToast(DIRECT_HITS[(this.poo.victims - 1) % DIRECT_HITS.length]);
+  }
+
+  explainThermals() {
+    // Wait for any toast already showing to finish.
+    if (element("toast").getAnimations().length) return;
+    this.knowsThermals = true;
+    this.showToast("Thermal! Circle here to climb for free");
   }
 
   celebrate({ name }) {

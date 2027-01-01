@@ -16,7 +16,7 @@
 </head>
 <body>
 <canvas id="view"></canvas>
-<div id="score" class="panel">Chips <b id="count">0 / 17</b> &nbsp; <span class="keyboard-only">Poo <b class="ammo">2</b> &nbsp; </span><span id="time">0:00</span></div>
+<div id="score" class="panel">Chips <b id="count">0 / 17</b> &nbsp; <span class="keyboard-only">Poos left <b class="ammo">2</b> &nbsp; </span><span id="time">0:00</span></div>
 <div id="compass" class="panel">
   <svg id="arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 20 21 12 16.5 4 21Z"/></svg>
   <span id="target"></span><b id="distance"></b>
@@ -27,7 +27,7 @@
 <button id="pause" class="touch-only">Pause</button>
 <div id="pad" class="touch-only">
   <button id="flap" data-key="Space">Flap</button>
-  <button id="poo">Poo <span class="ammo">2</span></button>
+  <button id="poo">Drop poo<span class="ammo">2</span></button>
   <button id="dive" data-key="ShiftLeft">Dive</button>
 </div>
 <div id="poocam" hidden></div>
@@ -50,7 +50,7 @@
       <dt>Drag</dt><dd>Steer, climb and descend</dd>
       <dt>Flap</dt><dd>Hold for speed and height</dd>
       <dt>Dive</dt><dd>Hold to tuck wings and drop</dd>
-      <dt>Poo</dt><dd>Tap to let one go (chips give you more)</dd>
+      <dt>Drop poo</dt><dd>Tap to let one go (chips give you more)</dd>
     </dl>
     <div id="actions">
       <button id="start" disabled>Loading Sydney…</button>

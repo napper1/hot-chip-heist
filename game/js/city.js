@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { GROUND_Y, insideRing, nearestEdge, seededRandom } from "./geo.js";
+import { grassMaterial } from "./grass.js";
 import { splitEdges } from "./terrain.js";
 import { addTrees } from "./trees.js";
 
@@ -159,7 +160,7 @@ function addGround(scene, city, terrain) {
     const { points, triangles } = triangulate(rings);
     for (const corners of triangles) terrain.drape(parks, ...corners.map((corner) => points[corner]), 0.25, parkColour);
   }
-  scene.add(parks.build(layerMaterial(-2)));
+  scene.add(parks.build(grassMaterial()));
 
   const roads = new MeshBuilder();
   const roadColour = new THREE.Color(0x77797b);

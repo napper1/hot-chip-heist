@@ -87,6 +87,7 @@ export class Bird {
   }
 
   move(dt) {
+    const start = this.position.clone();
     const travel = this.velocity.length() * dt;
     const direction = this.velocity.clone().normalize();
     const hit = castSolid(this.raycaster, [this.landmarks], this.position, direction, travel + RADIUS);
@@ -100,6 +101,13 @@ export class Bird {
       wallNormal = normal;
     }
     this.position.addScaledVector(this.velocity, dt);
+    // In a tight corner, being pushed off one surface mustn't go through another.
+    if (hit && this.isBlocked(start, this.position)) {
+      this.position.copy(start);
+      contact = "wall";
+      // Always turning the same way keeps it from dithering between two walls.
+      wallNormal = new THREE.Vector3(Math.sin(this.yaw + 2.5), 0, -Math.cos(this.yaw + 2.5));
+    }
 
     const buildingContact = this.collider.resolve(this.position, RADIUS);
     if (buildingContact) {
@@ -121,6 +129,11 @@ export class Bird {
       this.glanceOff(wallNormal, dt);
     } else if (contact) this.pitch = Math.max(this.pitch, 0.03);
     return contact;
+  }
+
+  isBlocked(from, to) {
+    const path = to.clone().sub(from);
+    return castSolid(this.raycaster, [this.landmarks], from, path.clone().normalize(), path.length()) !== null;
   }
 
   // Swings the bird along the wall so it never sticks nose-first.

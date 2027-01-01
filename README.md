@@ -12,7 +12,7 @@ Then open http://localhost:8137.
 
 Joggers run four real routes along the harbour: the foreshore from Woolloomooloo to Circular Quay, The Rocks, Darling Harbour and Blackwattle Bay. The map shows each one.
 
-Drop a poo with `F` or the Poo button. It keeps the gull's speed as it falls, so aim ahead of the joggers. You start with two, and each packet of chips gives you five more.
+Drop a poo with `F` or the Drop poo button. It keeps the gull's speed as it falls, so aim ahead of the joggers. You start with two, and each packet of chips gives you five more.
 
 Keyboard controls are listed in the menu. On a touchscreen, drag anywhere to steer and hold the Flap and Dive buttons. "Pick a spot" in the menu (or `T`) opens a map to start flying from anywhere.
 
@@ -32,10 +32,12 @@ On a phone you can install it: Share, then Add to Home Screen on iPhone, or the 
 - Chip locations: `game/js/chips.js`
 - Poo: ammo and splats in `game/js/poo.js`, and how joggers react in `game/js/running.js`
 - Thermals: `game/js/thermals.js`
+- Grass: `game/js/grass.js`
 - Running routes: the stops in `tools/routes.py` (then rebuild the city), and the joggers in `game/js/running.js`
 - Pyrmont Bridge, its opening times and the boats: `game/js/pyrmont.js`
 - Harbour Bridge, its traffic, trains and walkers: `game/js/harbour-bridge.js`
-- Opera House, Anzac Bridge, Sydney Tower: `game/js/landmarks.js`
+- Opera House sails: `game/js/opera-sails.js`
+- Opera House layout and podium, Anzac Bridge, Sydney Tower: `game/js/landmarks.js`
 
 Map data © OpenStreetMap contributors, ODbL. Elevation from [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/): Australia terrain data © Commonwealth of Australia (Geoscience Australia), with SRTM and GMTED2010 data courtesy of the U.S. Geological Survey ([full credits](https://github.com/tilezen/joerd/blob/master/docs/attribution.md)). Three.js is MIT licensed.
 
