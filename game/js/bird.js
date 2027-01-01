@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { buildGull } from "./gull.js";
 
 export const GRAVITY = 14;
 const DRAG = 0.0034;
@@ -7,55 +8,8 @@ const MAX_ALTITUDE = 620;
 const RADIUS = 1.1;
 // Ground this far above the bird is a cliff, not a slope to skim up.
 const CLIFF = 4;
-const MODEL_SCALE = 1.5;
 
 const damp = (current, target, rate, dt) => THREE.MathUtils.lerp(current, target, 1 - Math.exp(-rate * dt));
-
-function wingGeometry(points) {
-  const geometry = new THREE.BufferGeometry();
-  const positions = [];
-  for (let i = 1; i < points.length - 1; i++) positions.push(...points[0], ...points[i], ...points[i + 1]);
-  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-  geometry.computeVertexNormals();
-  return geometry;
-}
-
-function buildModel() {
-  const material = (color) => new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide });
-  const white = material(0xffffff);
-  const grey = material(0xaab4bb);
-  const black = material(0x24272a);
-  const orange = material(0xe2572b);
-  const model = new THREE.Group();
-  const add = (parent, geometry, colour, x = 0, y = 0, z = 0) => {
-    const mesh = new THREE.Mesh(geometry, colour);
-    mesh.position.set(x, y, z);
-    mesh.castShadow = true;
-    parent.add(mesh);
-    return mesh;
-  };
-
-  add(model, new THREE.SphereGeometry(0.2, 16, 12), white).scale.set(1, 0.95, 2.5);
-  add(model, new THREE.SphereGeometry(0.15, 14, 10), white, 0, 0.1, -0.5);
-  add(model, new THREE.ConeGeometry(0.045, 0.2, 8), orange, 0, 0.08, -0.72).rotation.x = -Math.PI / 2;
-  for (const side of [-1, 1]) add(model, new THREE.SphereGeometry(0.024, 8, 6), black, side * 0.11, 0.14, -0.58);
-  add(model, wingGeometry([[0, 0.02, 0.3], [-0.2, 0, 0.82], [0, 0.02, 0.88], [0.2, 0, 0.82]]), white);
-
-  const wings = [-1, 1].map((side) => {
-    const inner = new THREE.Group();
-    inner.position.set(side * 0.12, 0.08, -0.1);
-    add(inner, wingGeometry([[0, 0, -0.24], [side * 0.72, 0, -0.34], [side * 0.72, 0, 0.1], [0, 0, 0.26]]), grey);
-    const outer = new THREE.Group();
-    outer.position.x = side * 0.72;
-    add(outer, wingGeometry([[0, 0, -0.34], [side * 0.55, 0, -0.2], [side * 0.5, 0, 0.05], [0, 0, 0.1]]), grey);
-    add(outer, wingGeometry([[side * 0.55, 0, -0.2], [side * 0.92, 0, 0.12], [side * 0.5, 0, 0.05]]), black);
-    inner.add(outer);
-    model.add(inner);
-    return { side, inner, outer };
-  });
-  model.scale.setScalar(MODEL_SCALE);
-  return { model, wings };
-}
 
 // The nearest surface along a ray, with its normal facing back at the start.
 export function castSolid(raycaster, solids, origin, direction, distance) {
@@ -85,7 +39,7 @@ export class Bird {
     this.collider = collider;
     this.landmarks = landmarks;
     this.raycaster = new THREE.Raycaster();
-    const { model, wings } = buildModel();
+    const { model, wings } = buildGull();
     this.model = model;
     this.model.rotation.order = "YXZ";
     this.wings = wings;
@@ -197,12 +151,15 @@ export class Bird {
     this.flapPhase += dt * (7 + this.flapStrength * 7);
     const beat = Math.sin(this.flapPhase);
     const lag = Math.sin(this.flapPhase - 0.9);
+    const tipLag = Math.sin(this.flapPhase - 1.7);
     const glide = 1 - this.flapStrength;
-    for (const { side, inner, outer } of this.wings) {
-      inner.rotation.z = side * (0.14 * glide + beat * (0.02 + 0.62 * this.flapStrength));
-      outer.rotation.z = side * (-0.2 * glide + lag * (0.02 + 0.5 * this.flapStrength));
-      inner.rotation.y = side * -0.55 * this.tuck;
-      outer.rotation.y = side * -0.95 * this.tuck;
+    for (const { side, inner, outer, tip } of this.wings) {
+      inner.rotation.z = side * (0.2 * glide + beat * (0.02 + 0.62 * this.flapStrength));
+      outer.rotation.z = side * (-0.26 * glide + lag * (0.02 + 0.5 * this.flapStrength));
+      tip.rotation.z = side * (0.12 * glide + tipLag * (0.02 + 0.35 * this.flapStrength));
+      // The wrists push forward as the hands fold back.
+      inner.rotation.y = side * 0.3 * this.tuck;
+      outer.rotation.y = side * -1.15 * this.tuck;
     }
     this.model.position.copy(this.position);
     this.model.rotation.set(this.pitch, -this.yaw, -this.bank);
