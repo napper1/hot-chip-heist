@@ -168,7 +168,7 @@ function addGround(scene, city, terrain) {
   scene.add(roads.build(layerMaterial(-4)));
 }
 
-function layerMaterial(offset) {
+export function layerMaterial(offset) {
   return new THREE.MeshLambertMaterial({
     vertexColors: true,
     polygonOffset: true,
@@ -177,7 +177,7 @@ function layerMaterial(offset) {
   });
 }
 
-function addRoad(builder, terrain, halfWidth, points, colour) {
+export function addRoad(builder, terrain, halfWidth, points, colour, lift = 0.5) {
   for (let i = 2; i < points.length; i += 2) {
     const dx = points[i] - points[i - 2];
     const dz = points[i + 1] - points[i - 1];
@@ -192,8 +192,8 @@ function addRoad(builder, terrain, halfWidth, points, colour) {
     const b = [x1 - uz, z1 + ux];
     const c = [x1 + uz, z1 - ux];
     const d = [x0 + uz, z0 - ux];
-    terrain.drape(builder, a, b, c, 0.5, colour);
-    terrain.drape(builder, a, c, d, 0.5, colour);
+    terrain.drape(builder, a, b, c, lift, colour);
+    terrain.drape(builder, a, c, d, lift, colour);
   }
 }
 

@@ -1,0 +1,6 @@
+[out:json][timeout:180][bbox:-33.891,151.174,-33.838,151.240];
+(
+  way["highway"~"^(footway|cycleway|path|steps|pedestrian|living_street)$"];
+  way["man_made"="pier"];
+);
+out tags geom;

@@ -1,7 +1,7 @@
 import { project } from "./geo.js";
+import { ROUTE_COLOURS, routeLength } from "./running.js";
 
 const MARGIN = 16;
-const HEADER = 64;
 const FOOTER = 32;
 const PLACES = [
   ["City", 151.2075, -33.868],
@@ -30,6 +30,7 @@ export class Picker {
       onPick(west + event.offsetX / this.scale, north + event.offsetY / this.scale);
     });
     for (const [name, lon, lat] of PLACES) this.addPlace(name, project(lon, lat), onPick);
+    for (const run of city.runs) this.addRun(run, onPick);
   }
 
   get isOpen() {
@@ -44,6 +45,15 @@ export class Picker {
     button.style.top = `${((z - north) / (south - north)) * 100}%`;
     button.addEventListener("click", () => onPick(x, z));
     this.map.append(button);
+  }
+
+  addRun({ name, points }, onPick) {
+    const button = document.createElement("button");
+    const kilometres = (routeLength(points) / 1000).toFixed(1);
+    button.textContent = `${name} run, ${kilometres} km`;
+    button.style.setProperty("--route", ROUTE_COLOURS[name]);
+    button.addEventListener("click", () => onPick(points[0], points[1]));
+    this.panel.querySelector("#runs").append(button);
   }
 
   open(bird, packets) {
@@ -64,7 +74,8 @@ export class Picker {
     const padding = getComputedStyle(this.panel);
     const roomX = innerWidth - parseFloat(padding.paddingLeft) - parseFloat(padding.paddingRight);
     const roomY = innerHeight - parseFloat(padding.paddingTop) - parseFloat(padding.paddingBottom);
-    this.scale = Math.min((roomX - MARGIN * 2) / width, (roomY - HEADER - FOOTER) / height);
+    const headings = this.panel.querySelector("header").offsetHeight + this.panel.querySelector("#runs").offsetHeight;
+    this.scale = Math.min((roomX - MARGIN * 2) / width, (roomY - headings - FOOTER) / height);
     this.map.style.width = `${width * this.scale}px`;
     this.map.style.height = `${height * this.scale}px`;
     this.canvas.width = width * this.scale * devicePixelRatio;
@@ -81,6 +92,10 @@ export class Picker {
     context.strokeStyle = "#ffffff";
     for (const [roadWidth, points] of this.city.roads) if (roadWidth >= 10) this.line(context, points, 2, roadWidth);
     for (const [roadWidth, points] of this.city.elevated) this.line(context, points, 3, roadWidth);
+    for (const { name, points } of this.city.runs) {
+      context.strokeStyle = ROUTE_COLOURS[name];
+      this.line(context, points, 2, 3.5 / this.scale);
+    }
     this.drawMarkers(context);
   }
 

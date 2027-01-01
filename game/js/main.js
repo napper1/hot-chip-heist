@@ -8,6 +8,7 @@ import { project } from "./geo.js";
 import { buildLandmarks } from "./landmarks.js";
 import { keepForOffline } from "./offline.js";
 import { Picker } from "./picker.js";
+import { RunningRoutes } from "./running.js";
 import { Terrain } from "./terrain.js";
 import { Thermals } from "./thermals.js";
 import { TouchControls } from "./touch.js";
@@ -40,6 +41,7 @@ class Game {
     this.collider = buildCity(this.scene, city, terrain);
     const landmarks = buildLandmarks(this.scene, city, terrain);
     this.benny = new Benny(this.scene, landmarks, terrain);
+    this.running = new RunningRoutes(this.scene, landmarks, city, terrain);
     this.bird = new Bird(this.scene, this.collider, landmarks);
     this.chips = new ChipHunt(this.scene, this.collider);
     this.thermals = new Thermals(this.scene);
@@ -148,6 +150,7 @@ class Game {
       this.updateHud();
     }
     this.thermals.update(dt);
+    this.running.update(this.state === "paused" ? 0 : dt, this.bird.position);
     this.placeCamera(dt);
     this.environment.update(dt, this.camera, this.bird.position);
     this.wind.update(this.bird.speed, this.state !== "flying");
