@@ -12,7 +12,7 @@ Then open http://localhost:8137.
 
 Joggers run four real routes along the harbour: the foreshore from Woolloomooloo to Circular Quay, The Rocks, Darling Harbour and Blackwattle Bay. The map shows each one.
 
-Drop a poo with `F` or the Drop poo button. It keeps the gull's speed as it falls, so aim ahead of the joggers. You start with two, and each packet of chips gives you five more.
+Drop a poo with `F` or the Splat button. It keeps the gull's speed as it falls, so aim ahead of the joggers. You start with two, and each packet of chips gives you five more.
 
 Keyboard controls are listed in the menu. On a touchscreen, drag anywhere to steer and hold the Flap and Dive buttons. "Pick a spot" in the menu (or `T`) opens a map to start flying from anywhere.
 
