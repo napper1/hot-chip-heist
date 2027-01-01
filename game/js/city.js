@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { GROUND_Y, insideRing, nearestEdge, seededRandom } from "./geo.js";
 import { splitEdges } from "./terrain.js";
+import { addTrees } from "./trees.js";
 
 const CHUNK_SIZE = 700;
 const CELL_SIZE = 60;
@@ -233,39 +234,6 @@ function addBuildings(scene, buildings) {
       scene.add(mesh);
     }
   }
-}
-
-function addTrees(scene, trees, terrain) {
-  const chunks = new Map();
-  for (const tree of trees) {
-    const key = `${Math.floor(tree[0] / CHUNK_SIZE)},${Math.floor(tree[1] / CHUNK_SIZE)}`;
-    if (!chunks.has(key)) chunks.set(key, []);
-    chunks.get(key).push(tree);
-  }
-  const random = seededRandom(9);
-  const crown = new THREE.IcosahedronGeometry(1, 0);
-  const material = new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true });
-  for (const chunk of chunks.values()) scene.add(buildTrees(chunk, terrain, crown, material, random));
-}
-
-function buildTrees(trees, terrain, crown, material, random) {
-  const mesh = new THREE.InstancedMesh(crown, material, trees.length);
-  const matrix = new THREE.Matrix4();
-  const rotation = new THREE.Quaternion();
-  const colour = new THREE.Color();
-  trees.forEach(([x, z], i) => {
-    const size = 2.8 + random() * 3.8;
-    rotation.setFromEuler(new THREE.Euler(random() * 6, random() * 6, 0));
-    matrix.compose(
-      new THREE.Vector3(x, terrain.heightAt(x, z) + size * 0.8, z),
-      rotation,
-      new THREE.Vector3(size, size * (0.8 + random() * 0.4), size),
-    );
-    mesh.setMatrixAt(i, matrix);
-    mesh.setColorAt(i, colour.setHSL(0.24 + random() * 0.07, 0.3, 0.25 + random() * 0.1));
-  });
-  mesh.castShadow = true;
-  return mesh;
 }
 
 class Collider {

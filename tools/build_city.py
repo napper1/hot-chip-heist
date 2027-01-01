@@ -332,7 +332,9 @@ for park in park_polygons:
     min_x, min_z, max_x, max_z = park.bounds
     for _ in range(int((max_x - min_x) * (max_z - min_z) / 190)):
         point = Point(rng.uniform(min_x, max_x), rng.uniform(min_z, max_z))
-        if park.contains(point) and not len(blocked.query(point, predicate="within")):
+        if park.contains(point) and not any(
+            len(obstacles.query(point, predicate="within")) for obstacles in (blocked, road_tree, bridge_tree)
+        ):
             trees.append([round(point.x, 1), round(point.y, 1)])
 
 footprint_tree = STRtree([p for p, _, _ in footprints])
