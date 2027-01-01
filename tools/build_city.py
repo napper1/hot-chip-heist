@@ -10,6 +10,7 @@ from shapely import STRtree, make_valid
 from shapely.geometry import LineString, Point, Polygon, box
 from shapely.ops import polygonize, unary_union
 
+from routes import plan_routes
 from terrain import CELL, Terrain, shore_cells
 
 RAW_DIR = Path(sys.argv[1])
@@ -43,6 +44,7 @@ ANZAC_HEIGHT = 30
 ANZAC_SLOPE = 0.14
 # OpenStreetMap has few buildings here, so empty streets are filled with invented terraces.
 INFILL_AREA = {"west": 151.1765, "east": 151.1935, "south": -33.8868, "north": -33.8725}
+BOARDWALK_WIDTH = 6
 LOW_RISE = {"house", "terrace", "detached", "semidetached_house", "garage", "shed", "hut", "roof"}
 
 
@@ -148,6 +150,7 @@ def rings(polygon: Polygon) -> list[list[float]]:
 
 main = json.loads((RAW_DIR / "sydney.json").read_text())["elements"]
 relations = json.loads((RAW_DIR / "rels.json").read_text())["elements"]
+paths = json.loads((RAW_DIR / "paths.json").read_text())["elements"]
 elements = [e for e in main if e["type"] == "way"] + relations
 rng = random.Random(7)
 
@@ -325,6 +328,17 @@ for element in main:
             infill.append(house)
             buildings.append([round(height, 2), 0, [flat(house.exterior)], 0])
 
+running_routes = plan_routes([e for e in main + paths if e["type"] == "way"], project)
+running_space = unary_union([route.buffer(BOARDWALK_WIDTH / 2) for route in running_routes.values()])
+boardwalks = [p for p in polygons_in(running_space.difference(land)) if p.area > 1]
+
+# The ferry wharves are mapped over the promenade, so their buildings are cut back to let runners past.
+for building in buildings:
+    outline = building[2][0]
+    shape = Polygon(list(zip(outline[::2], outline[1::2])))
+    if any(route.intersects(shape) for route in running_routes.values()):
+        building[2] = rings(max(polygons_in(shape.difference(running_space)), key=lambda p: p.area))
+
 park_polygons = [p for p in polygons_in(park_area) if p.area > 60]
 blocked = STRtree([p for p, _, _ in footprints])
 trees = []
@@ -332,7 +346,7 @@ for park in park_polygons:
     min_x, min_z, max_x, max_z = park.bounds
     for _ in range(int((max_x - min_x) * (max_z - min_z) / 190)):
         point = Point(rng.uniform(min_x, max_x), rng.uniform(min_z, max_z))
-        if park.contains(point) and not any(
+        if park.contains(point) and not running_space.contains(point) and not any(
             len(obstacles.query(point, predicate="within")) for obstacles in (blocked, road_tree, bridge_tree)
         ):
             trees.append([round(point.x, 1), round(point.y, 1)])
@@ -378,7 +392,13 @@ city = {
     "operaSteps": {"corners": [round(v, 2) for corner in step_corners for v in corner], "count": len(opera_steps)},
     "forecourt": rings(forecourt.difference(opera_polygon.buffer(-1))),
     "trees": trees,
+    "runs": [
+        {"name": name, "points": [round(v, 1) for point in route.coords for v in point]}
+        for name, route in running_routes.items()
+    ],
+    "boardwalks": [rings(p) for p in boardwalks],
 }
 OUTPUT_PATH.write_text(json.dumps(city, separators=(",", ":")))
 print("invented terraces:", len(infill))
+print("running routes:", {name: f"{route.length / 1000:.1f} km" for name, route in running_routes.items()})
 print({k: len(v) for k, v in city.items()}, OUTPUT_PATH.stat().st_size, "land share", round(land.area / area_box.area, 2))

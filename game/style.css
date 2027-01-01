@@ -37,6 +37,10 @@ button:disabled { opacity: 0.6; cursor: wait; }
 #actions { display: flex; flex-wrap: wrap; gap: 10px; }
 #picker { position: fixed; inset: 0; padding: var(--inset-top) var(--inset-right) var(--inset-bottom) var(--inset-left); z-index: 2; background: var(--green); display: flex; flex-direction: column; align-items: center; }
 #picker header { width: 100%; height: 64px; padding: 0 16px; display: flex; align-items: center; justify-content: space-between; }
+#runs { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 16px; padding: 0 16px 10px; }
+#runs button { display: flex; align-items: center; gap: 7px; padding: 3px 4px; font-size: 13px; background: none; color: var(--cream); }
+#runs button::before { content: ""; width: 20px; height: 4px; border-radius: 2px; background: var(--route); }
+#runs button:hover { color: var(--chip); }
 #map { position: relative; margin: auto; cursor: crosshair; }
 #map canvas { width: 100%; height: 100%; display: block; }
 #map button { position: absolute; translate: -50% -50%; padding: 2px 7px; font-size: 13px; white-space: nowrap; background: var(--green); color: var(--cream); }
