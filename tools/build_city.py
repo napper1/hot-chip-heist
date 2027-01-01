@@ -21,7 +21,12 @@ METRES_PER_LAT = 110922
 METRES_PER_LON = 111320 * math.cos(math.radians(LAT0))
 HARBOUR_ID = 1252425
 OPERA_HOUSE_ID = 9596872
+# The Harbour Bridge's pylons and northern approach piers are modelled by hand.
 PYLON_PART_IDS = {142518160, 142518161, 142518162, 142518163}
+HARBOUR_BRIDGE_PIER_IDS = {
+    156584778, 156584782, 156584787, 156584791, 156584795, 156584800, 156584805, 156584811, 156584815,
+}
+HARBOUR_BRIDGE_PART_IDS = PYLON_PART_IDS | HARBOUR_BRIDGE_PIER_IDS
 MODELLED_IDS = {OPERA_HOUSE_ID, 156584774, 382401361, 1169740767, 1169740768, 197801072}
 TOWER_LOCATION = {"lon": 151.20895, "lat": -33.8705}
 ROAD_WIDTHS = {"motorway": 15, "trunk": 14, "primary": 13, "secondary": 11, "tertiary": 10, "pedestrian": 6}
@@ -30,6 +35,14 @@ HARBOUR_BRIDGE_ROUTE = [
     (151.206, -33.8608), (151.20675, -33.8586), (151.20776, -33.85695), (151.20926, -33.85454),
     (151.21209, -33.85003), (151.21262, -33.8475), (151.2122, -33.8463), (151.21195, -33.8455),
 ]
+# The middle of the modelled deck, from its southern landing to its northern one.
+HARBOUR_BRIDGE_COURSE = [
+    (-647.74, 88.43), (-641.75, 29.5), (-630.79, -32.48), (-607.21, -99.14), (-579.28, -159.02),
+    (-531.09, -251.18), (-438.41, -428.4), (-345.73, -605.63), (-253.05, -782.86), (-160.37, -960.09),
+    (-77.4, -1119.83), (-58.23, -1165.11), (-42.51, -1217.82), (-34.37, -1272.24), (-31.16, -1325.86),
+    (-36.22, -1391.7), (-53.65, -1466.27), (-72.98, -1535.06), (-92.3, -1603.84),
+]
+HARBOUR_BRIDGE_HALF_WIDTH = 24.4
 # Every step of the grand staircase is mapped, from the forecourt up to the podium.
 OPERA_STEP_IDS = range(1574169105, 1574169135)
 # Inland edge of the flat paving from Circular Quay to the Opera House; parks and water are cut out of it.
@@ -260,7 +273,7 @@ for polygon, tags, element_id in footprints + parts:
     # Overlapping footprints get slightly different insets so their faces never coincide.
     inset = (len(buildings) % 7) * 0.08
     for piece in polygons_in(polygon.simplify(0.4).buffer(-inset, join_style="mitre")):
-        buildings.append([round(height - inset, 2), round(base, 1), rings(piece), int(element_id in PYLON_PART_IDS)])
+        buildings.append([round(height - inset, 2), round(base, 1), rings(piece), element_id in HARBOUR_BRIDGE_PART_IDS])
 
 terrain = Terrain(
     RAW_DIR / "terrain",
@@ -331,7 +344,7 @@ for element in main:
                 continue
             infill_cells.setdefault(cell, []).append(house)
             infill.append(house)
-            buildings.append([round(height, 2), 0, [flat(house.exterior)], 0])
+            buildings.append([round(height, 2), 0, [flat(house.exterior)], False])
 
 running_routes = plan_routes([e for e in main + paths if e["type"] == "way"], project)
 running_space = unary_union([route.buffer(BOARDWALK_WIDTH / 2) for route in running_routes.values()])
@@ -343,6 +356,27 @@ for building in buildings:
     shape = Polygon(list(zip(outline[::2], outline[1::2])))
     if any(route.intersects(shape) for route in running_routes.values()):
         building[2] = rings(max(polygons_in(shape.difference(running_space)), key=lambda p: p.area))
+
+# Roofs that overhang the Harbour Bridge's approaches are trimmed back to the edge of the deck.
+harbour_bridge_deck = LineString(HARBOUR_BRIDGE_COURSE).buffer(HARBOUR_BRIDGE_HALF_WIDTH + 1.5, cap_style="flat")
+for building in buildings:
+    outline = building[2][0]
+    shape = Polygon(list(zip(outline[::2], outline[1::2])))
+    if building[3] or not harbour_bridge_deck.intersects(shape):
+        continue
+    remains = max(polygons_in(shape.difference(harbour_bridge_deck)), key=lambda p: p.area)
+    if remains.area < 12:
+        building[3] = True
+    else:
+        building[2] = rings(remains)
+
+
+def clear_of_deck(points: list[float]) -> list[float]:
+    """Cuts a mapped road short where the modelled Harbour Bridge takes over."""
+    taken = harbour_bridge_deck.buffer(4)
+    spots = [points[i : i + 3] for i in range(0, len(points), 3)]
+    return [value for x, y, z in spots if not taken.contains(Point(x, z)) for value in (x, y, z)]
+
 
 park_polygons = [p for p in polygons_in(park_area) if p.area > 60]
 blocked = STRtree([p for p, _, _ in footprints])
@@ -361,9 +395,7 @@ footprint_tree = STRtree([p for p, _, _ in footprints])
 
 def ground_under(building: list) -> list[float]:
     """The level a building's height counts from, and the lowest ground its walls must reach."""
-    height, _, (outline, *_), is_stone = building
-    if is_stone:
-        return [0, 0]
+    height, _, (outline, *_), _ = building
     shape = Polygon(list(zip(outline[::2], outline[1::2])))
     # Parts of one building share its level, so stacked parts still line up.
     hosts = footprint_tree.query(shape.representative_point(), predicate="within")
@@ -392,9 +424,14 @@ city = {
     "land": [rings(p) for p in land_polygons],
     "parks": [rings(p) for p in park_polygons],
     "roads": roads,
-    "elevated": [road for road, b in zip(elevated, bridges) if b["id"] not in PYRMONT_BRIDGE_IDS],
+    "elevated": [
+        [width, points]
+        for (width, mapped), b in zip(elevated, bridges)
+        if b["id"] not in PYRMONT_BRIDGE_IDS and len(points := clear_of_deck(mapped)) > 3
+    ],
+    "harbourBridge": [v for spot in HARBOUR_BRIDGE_COURSE for v in spot],
     "pyrmontBridge": [v for end in PYRMONT_BRIDGE_ENDS for v in end],
-    "buildings": [[*b, *ground_under(b)] for b in buildings],
+    "buildings": [[*b[:3], *ground_under(b)] for b in buildings if not b[3]],
     "operaBase": opera_base,
     "operaSteps": {"corners": [round(v, 2) for corner in step_corners for v in corner], "count": len(opera_steps)},
     "forecourt": rings(forecourt.difference(opera_polygon.buffer(-1))),

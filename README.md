@@ -34,7 +34,8 @@ On a phone you can install it: Share, then Add to Home Screen on iPhone, or the 
 - Thermals: `game/js/thermals.js`
 - Running routes: the stops in `tools/routes.py` (then rebuild the city), and the joggers in `game/js/running.js`
 - Pyrmont Bridge, its opening times and the boats: `game/js/pyrmont.js`
-- Opera House, Harbour Bridge, Anzac Bridge, Sydney Tower: `game/js/landmarks.js`
+- Harbour Bridge, its traffic, trains and walkers: `game/js/harbour-bridge.js`
+- Opera House, Anzac Bridge, Sydney Tower: `game/js/landmarks.js`
 
 Map data © OpenStreetMap contributors, ODbL. Elevation from [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/): Australia terrain data © Commonwealth of Australia (Geoscience Australia), with SRTM and GMTED2010 data courtesy of the U.S. Geological Survey ([full credits](https://github.com/tilezen/joerd/blob/master/docs/attribution.md)). Three.js is MIT licensed.
 

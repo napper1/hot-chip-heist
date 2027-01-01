@@ -23,8 +23,7 @@ const STEP_RISE = 0.35;
 const STEP_RUN = 0.6;
 const SEABED = -4;
 // Clear of the turning span and of boats in the western channel.
-const FLAGPOLE = { x: 122.5, z: -34, height: 55 };
-const FLAG_LENGTH = 13;
+const FLAGPOLE = { x: 122.5, z: -34, foot: SEABED, height: 55, flagLength: 13, turn: Math.PI / 2 };
 
 // Seconds into each cycle.
 const CYCLE = 160;
@@ -445,19 +444,18 @@ function flagTexture() {
   return texture;
 }
 
-// The tall white pole standing in the water beside the channel, flying the Australian flag.
-class Flagpole {
-  constructor() {
-    const { x, z, height } = FLAGPOLE;
+// A tall white pole flying the Australian flag.
+export class Flagpole {
+  constructor({ x, z, foot, height, flagLength, turn }) {
     this.group = new THREE.Group();
     this.group.position.set(x, 0, z);
-    const cloth = new THREE.PlaneGeometry(FLAG_LENGTH, FLAG_LENGTH / 2, 16, 4).translate(FLAG_LENGTH / 2, 0, 0);
+    const cloth = new THREE.PlaneGeometry(flagLength, flagLength / 2, 16, 4).translate(flagLength / 2, 0, 0);
     this.flag = solid(cloth, new THREE.MeshLambertMaterial({ map: flagTexture(), side: THREE.DoubleSide }));
-    this.flag.position.set(0, height - FLAG_LENGTH / 4 - 0.8, 0);
-    this.flag.rotation.y = Math.PI / 2;
+    this.flag.position.set(0, height - flagLength / 4 - 0.8, 0);
+    this.flag.rotation.y = turn;
     const white = lambert(0xf4f4f1);
     this.group.add(
-      solid(new THREE.CylinderGeometry(0.22, 0.65, height - SEABED, 16), white, 0, (height + SEABED) / 2, 0),
+      solid(new THREE.CylinderGeometry(0.22, 0.65, height - foot, 16), white, 0, (height + foot) / 2, 0),
       solid(new THREE.SphereGeometry(0.4, 12, 8), white, 0, height, 0),
       this.flag,
     );
@@ -572,7 +570,7 @@ export class PyrmontBridge {
     this.signal = new THREE.MeshBasicMaterial();
     this.swing = buildSwingSpan();
     this.gates = buildGates();
-    this.flagpole = new Flagpole();
+    this.flagpole = new Flagpole(FLAGPOLE);
     bridge.add(
       buildFixedSpans(groundAt),
       buildPivotPier(),
