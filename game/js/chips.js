@@ -3,7 +3,7 @@ import { GROUND_Y, project } from "./geo.js";
 
 const COLLECT_RADIUS = 11;
 const LOCATIONS = [
-  ["Opera House forecourt", 151.2152, -33.8587, 14],
+  ["Opera House forecourt", 151.2148, -33.85816, 12],
   ["Under the Harbour Bridge", 151.21068, -33.85228, 28],
   ["Top of the Harbour Bridge", 151.21068, -33.85228, 146],
   ["Luna Park", 151.2098, -33.8478, 26],

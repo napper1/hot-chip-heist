@@ -29,6 +29,13 @@ HARBOUR_BRIDGE_ROUTE = [
     (151.206, -33.8608), (151.20675, -33.8586), (151.20776, -33.85695), (151.20926, -33.85454),
     (151.21209, -33.85003), (151.21262, -33.8475), (151.2122, -33.8463), (151.21195, -33.8455),
 ]
+# Every step of the grand staircase is mapped, from the forecourt up to the podium.
+OPERA_STEP_IDS = range(1574169105, 1574169135)
+# Inland edge of the flat paving from Circular Quay to the Opera House; parks and water are cut out of it.
+FORECOURT_REGION = [
+    (40, -165), (52, -150), (70, -146), (86, -152), (100, -172), (118, -160), (157, -180),
+    (215, -165), (250, -176), (262, -190), (290, -440), (60, -440),
+]
 BRIDGE_LAYER_HEIGHT = 6
 BRIDGE_SLOPE = 0.1
 ANZAC_IDS = {847868257, 847868258}
@@ -158,10 +165,14 @@ parts = []
 parks = []
 roads = []
 opera_base = []
+opera_steps = []
 for element in elements:
     tags = element["tags"]
     if element["id"] == OPERA_HOUSE_ID:
         opera_base = [rings(p) for p in element_polygons(element)]
+    if element["id"] in OPERA_STEP_IDS:
+        opera_steps.append([project(p) for p in element["geometry"]][:-1])
+        continue
     if element["id"] in MODELLED_IDS or element["id"] == HARBOUR_ID:
         continue
     if "building" in tags or "building:part" in tags:
@@ -198,6 +209,25 @@ end_heights = {
 park_area = unary_union(parks).intersection(land).simplify(0.5)
 
 opera_polygon = Polygon([(x, z) for x, z in zip(opera_base[0][0][::2], opera_base[0][0][1::2])])
+forecourt = max(polygons_in(Polygon(FORECOURT_REGION).intersection(land).difference(park_area)), key=lambda p: p.area)
+open_roads = []
+for width, points in roads:
+    line = LineString(list(zip(points[::2], points[1::2]))).difference(forecourt)
+    for piece in getattr(line, "geoms", [line]):
+        if piece.length > 2:
+            open_roads.append([width, [round(v, 1) for point in piece.coords for v in point]])
+roads = open_roads
+
+
+
+def step_ends(step: list, side: int) -> list[tuple[float, float]]:
+    """The front and back corners at the west (1) or east (-1) end of a step."""
+    return sorted(sorted(step, key=lambda p: p[0] * side)[:2], key=lambda p: -p[1])
+
+
+front_west, front_east = (step_ends(opera_steps[0], side)[0] for side in (1, -1))
+back_west, back_east = (step_ends(opera_steps[-1], side)[1] for side in (1, -1))
+step_corners = [front_west, front_east, back_east, back_west]
 part_tree = STRtree([p for p, _, _ in parts])
 buildings = []
 for polygon, tags, element_id in footprints + parts:
@@ -212,6 +242,9 @@ for polygon, tags, element_id in footprints + parts:
     base = number(tags.get("min_height")) or (number(tags.get("building:min_level")) or 0) * 3.3
     if element_id in PYLON_PART_IDS:
         base = 0
+    # Umbrellas and awnings, which would otherwise turn into houses.
+    if tags.get("building") == "roof" and forecourt.distance(polygon) < 15:
+        continue
     if height > 100 and polygon.centroid.distance(Point(project(TOWER_LOCATION))) < 25:
         continue
     if base >= height:
@@ -230,6 +263,7 @@ terrain = Terrain(
     [(Polygon(list(zip(r[0][::2], r[0][1::2]))), height) for height, _, r, _ in buildings],
     opera_polygon,
 )
+terrain.flatten(forecourt.buffer(-7))
 elevated = [
     [ROAD_WIDTHS.get(b["tags"]["highway"].replace("_link", ""), 8), elevated_points(b, end_heights)] for b in bridges
 ]
@@ -339,6 +373,8 @@ city = {
     "elevated": elevated,
     "buildings": [[*b, *ground_under(b)] for b in buildings],
     "operaBase": opera_base,
+    "operaSteps": {"corners": [round(v, 2) for corner in step_corners for v in corner], "count": len(opera_steps)},
+    "forecourt": rings(forecourt.difference(opera_polygon.buffer(-1))),
     "trees": trees,
 }
 OUTPUT_PATH.write_text(json.dumps(city, separators=(",", ":")))

@@ -160,16 +160,112 @@ function glassMouth(height, halfWidth, length, lean) {
   return geometry;
 }
 
-function buildOperaHouse(baseRings) {
+const PODIUM_HEIGHT = 11;
+const PAVING_Y = GROUND_Y + 0.15;
+
+function pavingTexture() {
+  const canvas = document.createElement("canvas");
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, 128, 128);
+  ctx.fillStyle = "#ddd2c9";
+  ctx.fillRect(0, 0, 128, 3);
+  ctx.fillRect(0, 0, 3, 128);
+  ctx.fillRect(64, 0, 2, 128);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(1 / 9, 1 / 9);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 8;
+  return texture;
+}
+
+function outlineShape([outline, ...holes]) {
+  const vectors = (ring) => {
+    const points = [];
+    for (let i = 0; i < ring.length; i += 2) points.push(new THREE.Vector2(ring[i], -ring[i + 1]));
+    return points;
+  };
+  const shape = new THREE.Shape(vectors(outline));
+  shape.holes = holes.map((hole) => new THREE.Path(vectors(hole)));
+  return shape;
+}
+
+// The flat granite paving from Circular Quay to the foot of the steps.
+function buildForecourt(rings) {
+  const material = new THREE.MeshLambertMaterial({ color: 0xd9bfae, map: pavingTexture() });
+  const paving = new THREE.Mesh(new THREE.ShapeGeometry(outlineShape(rings)), material);
+  paving.rotation.x = -Math.PI / 2;
+  paving.position.y = PAVING_Y;
+  paving.receiveShadow = true;
+  return paving;
+}
+
+// The grand staircase: corners run front west, front east, back east, back west.
+function buildGrandSteps({ corners, count }) {
+  const corner = (i) => new THREE.Vector3(corners[i * 2], 0, corners[i * 2 + 1]);
+  const [frontWest, frontEast, backEast, backWest] = [0, 1, 2, 3].map(corner);
+  const rise = (GROUND_Y + PODIUM_HEIGHT - PAVING_Y) / count;
+  const at = (west, step, level) => {
+    const [front, back] = west ? [frontWest, backWest] : [frontEast, backEast];
+    return front.clone().lerp(back, step / count).setY(PAVING_Y + rise * level);
+  };
+  const builder = new MeshBuilder();
+  const tread = new THREE.Color(0xdcc0ad);
+  const edge = new THREE.Color(0xf0d6c4);
+  const riser = new THREE.Color(0x9a7a66);
+  const wall = new THREE.Color(0xc39f85);
+  const face = (points, normal, colour) => {
+    builder.quad(...points.map(({ x, y, z }) => builder.vertex(x, y, z, normal, 0, 0, colour)));
+  };
+  const along = frontEast.clone().sub(frontWest).normalize();
+  // Risers face away from the sun, so they are lit partly from above to stay readable.
+  const south = [-along.z * 0.5, 0.85, along.x * 0.5];
+  for (let i = 0; i < count; i++) {
+    face([at(true, i, i), at(false, i, i), at(false, i, i + 0.55), at(true, i, i + 0.55)], south, riser);
+    face([at(true, i, i + 0.55), at(false, i, i + 0.55), at(false, i, i + 1), at(true, i, i + 1)], south, edge);
+    face([at(true, i, i + 1), at(false, i, i + 1), at(false, i + 1, i + 1), at(true, i + 1, i + 1)], [0, 1, 0], tread);
+    face([at(true, i, 0), at(true, i, i + 1), at(true, i + 1, i + 1), at(true, i + 1, 0)], [-along.x, 0, -along.z], wall);
+    face([at(false, i, 0), at(false, i + 1, 0), at(false, i + 1, i + 1), at(false, i, i + 1)], along.toArray(), wall);
+  }
+  const steps = builder.build(new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x1c1410, side: THREE.DoubleSide }));
+  // The gull glides up a hidden ramp, so it doesn't trip on every step.
+  steps.raycast = () => {};
+  const ramp = new MeshBuilder();
+  const rampFace = (...points) => ramp.quad(...points.map(({ x, y, z }) => ramp.vertex(x, y, z, [0, 1, 0], 0, 0, tread)));
+  rampFace(at(true, 0, 0), at(false, 0, 0), at(false, count, count), at(true, count, count));
+  for (const west of [true, false]) rampFace(at(west, 0, 0), at(west, count, 0), at(west, count, count), at(west, 0, 0));
+  const hidden = ramp.build(new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+  hidden.visible = false;
+  const group = new THREE.Group();
+  group.add(steps, hidden);
+  return group;
+}
+
+// The long slot window around the podium.
+function buildPodiumWindows(outline) {
+  const builder = new MeshBuilder();
+  const glass = new THREE.Color(0x5a4a40);
+  builder.walls(outline, GROUND_Y + 6.4, GROUND_Y + 7.2, glass);
+  const material = new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const windows = builder.build(material);
+  windows.raycast = () => {};
+  return windows;
+}
+
+function buildOperaHouse({ operaBase, operaSteps, forecourt }) {
   const tiles = new THREE.MeshStandardMaterial({ color: 0xfaf5e9, roughness: 0.35, side: THREE.DoubleSide });
   const glass = new THREE.MeshStandardMaterial({ color: 0x6b5340, roughness: 0.25, metalness: 0.3, side: THREE.DoubleSide });
   const granite = new THREE.MeshLambertMaterial({ color: 0xc39f85 });
   const group = new THREE.Group();
 
-  for (const [outline] of baseRings) {
-    const shape = new THREE.Shape();
-    for (let i = 0; i < outline.length; i += 2) shape.lineTo(outline[i], -outline[i + 1]);
-    const podium = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: 11, bevelEnabled: false }), granite);
+  group.add(buildForecourt(forecourt), buildGrandSteps(operaSteps));
+  for (const [outline] of operaBase) {
+    group.add(buildPodiumWindows(outline));
+    const podium = new THREE.Mesh(new THREE.ExtrudeGeometry(outlineShape([outline]), { depth: PODIUM_HEIGHT, bevelEnabled: false }), granite);
     podium.rotation.x = -Math.PI / 2;
     podium.position.y = GROUND_Y;
     podium.castShadow = true;
@@ -195,13 +291,13 @@ function buildOperaHouse(baseRings) {
       hall.add(sail);
     }
     hall.scale.setScalar(scale);
-    hall.position.set(x, GROUND_Y + 11, z);
+    hall.position.set(x, GROUND_Y + PODIUM_HEIGHT, z);
     hall.rotation.y = turn;
     group.add(hall);
   };
   addHall(176, -312, -0.13, 1, sails);
   addHall(225, -312, -0.2, 0.84, sails);
-  addHall(160, -246, -0.16, 0.5, [sails[1], [-30, 26, 16, 34, 8, true]]);
+  addHall(150, -271, -0.16, 0.45, [sails[1], [-30, 26, 16, 34, 8, true]]);
   group.traverse((node) => {
     if (node.isMesh) node.castShadow = true;
   });
@@ -324,11 +420,11 @@ function buildAnzacBridge(elevatedRoads) {
   return group;
 }
 
-export function buildLandmarks(scene, { operaBase, elevated }, terrain) {
-  const elevatedRoads = buildElevatedRoads(elevated, terrain);
+export function buildLandmarks(scene, city, terrain) {
+  const elevatedRoads = buildElevatedRoads(city.elevated, terrain);
   elevatedRoads.updateMatrixWorld(true);
   const landmarks = new THREE.Group();
-  landmarks.add(buildBridge(terrain), buildOperaHouse(operaBase), buildSydneyTower(terrain), elevatedRoads, buildAnzacBridge(elevatedRoads));
+  landmarks.add(buildBridge(terrain), buildOperaHouse(city), buildSydneyTower(terrain), elevatedRoads, buildAnzacBridge(elevatedRoads));
   scene.add(landmarks);
   landmarks.updateMatrixWorld(true);
   return landmarks;
