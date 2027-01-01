@@ -14,9 +14,9 @@ Keyboard controls are listed in the menu. On a touchscreen, drag anywhere to ste
 
 ## Rebuild the city
 
-`raw/` holds the OpenStreetMap downloads and the Overpass queries that made them.
+`raw/` holds the OpenStreetMap downloads, the Overpass queries that made them, and elevation tiles in `raw/terrain/`.
 
-    uv run --no-project --python 3.12 --with shapely python tools/build_city.py raw game/data/city.json
+    uv run --no-project --python 3.12 --with shapely --with numpy --with pillow --with scipy python tools/build_city.py raw game/data/city.json
 
 ## Where to tune things
 
@@ -26,6 +26,8 @@ Keyboard controls are listed in the menu. On a touchscreen, drag anywhere to ste
 - Thermals: `game/js/thermals.js`
 - Opera House, Harbour Bridge, Anzac Bridge, Sydney Tower: `game/js/landmarks.js`
 
-Map data © OpenStreetMap contributors, ODbL. Three.js is MIT licensed.
+Map data © OpenStreetMap contributors, ODbL. Elevation from [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/): Australia terrain data © Commonwealth of Australia (Geoscience Australia), with SRTM and GMTED2010 data courtesy of the U.S. Geological Survey ([full credits](https://github.com/tilezen/joerd/blob/master/docs/attribution.md)). Three.js is MIT licensed.
 
 OpenStreetMap has few buildings for central Glebe, so `build_city.py` fills its empty residential streets with about 1,900 invented terraces (`INFILL_AREA`).
+
+The elevation data mistakes towers for hills, so `terrain.py` ignores it in the city centre (`CITY_CENTRE`) and fills the ground in from the harbour, parks and streets around it. Hill heights are approximate, and small cliffs are smoothed.
