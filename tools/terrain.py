@@ -57,6 +57,18 @@ class Terrain:
         px, py = self.pixel(*np.meshgrid(xs, zs))
         self.heights = np.round(ndimage.map_coordinates(ground, [py - 0.5, px - 0.5], order=1, mode="nearest"), 1)
 
+    def flatten(self, area) -> None:
+        """Bring the whole area down to shore level."""
+        prepared = prep(area)
+        for j in range(self.rows - 1):
+            for i in range(self.columns - 1):
+                x, z = self.west + i * CELL, self.north + j * CELL
+                corners = [(x, z), (x + CELL, z), (x, z + CELL), (x + CELL, z + CELL)]
+                for k in (0, 1):
+                    if prepared.intersects(Polygon(corners[k : k + 3])):
+                        for corner_x, corner_z in corners[k : k + 3]:
+                            self.heights[round((corner_z - self.north) / CELL), round((corner_x - self.west) / CELL)] = 0
+
     def pixel(self, x, z):
         lon, lat = self.unproject(x, z)
         scale = 2**ZOOM * TILE_PIXELS
