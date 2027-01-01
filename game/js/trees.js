@@ -354,3 +354,19 @@ export function addTrees(scene, spots, terrain) {
   const random = seededRandom(9);
   for (const tile of tiles.values()) scene.add(buildTile(tile, terrain, kits, blob, random));
 }
+
+// One huge Moreton Bay fig, with finer leaves because the gull flies right under it.
+export function buildGrandFig(height, girth) {
+  const [fig] = SPECIES;
+  const material = leafMaterial(fig.name);
+  material.color.setHSL(0.25, 0.55, 0.2);
+  const leaves = new THREE.Mesh(leafyCrown(fig, 170, 0.45, seededRandom(31)), material);
+  const wood = new THREE.Mesh(woodGeometry(fig, 9, true), new THREE.MeshLambertMaterial({ color: fig.bark }));
+  const tree = new THREE.Group();
+  for (const mesh of [leaves, wood]) {
+    mesh.castShadow = true;
+    tree.add(mesh);
+  }
+  tree.scale.set(girth, height, girth);
+  return tree;
+}

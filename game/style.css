@@ -48,6 +48,25 @@ button:disabled { opacity: 0.6; cursor: wait; }
 #map button { position: absolute; translate: -50% -50%; padding: 2px 7px; font-size: 13px; white-space: nowrap; background: var(--green); color: var(--cream); }
 #map button:hover { background: var(--chip); color: #2b1d00; }
 body:has(#picker:not([hidden])) #credit { z-index: 3; }
+#clue { display: none; bottom: calc(16px + var(--inset-bottom)); left: 50%; transform: translateX(-50%); width: min(520px, 100vw - 480px); }
+.questing:has(#menu[hidden]) #clue { display: block; }
+.questing .heist-only, .touch #clue { display: none !important; }
+.touch.questing #score, .touch.questing #card dl { display: none; }
+.questing #edge { bottom: calc(190px + var(--inset-bottom)); }
+#album { position: fixed; inset: 0; z-index: 2; overflow-y: auto; padding: var(--inset-top) var(--inset-right) calc(24px + var(--inset-bottom)) var(--inset-left); background: var(--green); }
+#album > * { width: min(1120px, 100% - 32px); margin-inline: auto; }
+#album header { height: 64px; display: flex; align-items: center; justify-content: space-between; }
+#found { margin-left: 8px; color: var(--chip); }
+#postcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(310px, 100%), 1fr)); gap: 16px; }
+#album article { display: flex; flex-direction: column; padding: 18px; background: var(--cream); color: #2b1d00; border-radius: 4px; }
+#album canvas { display: block; width: 100%; margin-bottom: 14px; }
+#album h2 { margin: 0; font-size: 25px; line-height: 1.1; }
+#album article p { margin: 10px 0 0; }
+#album > p { margin-block: 0 16px; }
+#album article .place { margin-top: 4px; font-size: 14px; color: #6b5320; }
+#album article button { margin-top: auto; }
+#album article :nth-last-child(2) { margin-bottom: 18px; }
+#album article button:focus-visible { outline-color: var(--green); }
 .touch-only { display: none; }
 .touch .touch-only { display: revert; }
 .touch dl.touch-only { display: grid; }
