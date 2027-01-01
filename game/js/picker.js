@@ -61,7 +61,10 @@ export class Picker {
     const [west, north, east, south] = this.city.bounds;
     const width = east - west;
     const height = south - north;
-    this.scale = Math.min((innerWidth - MARGIN * 2) / width, (innerHeight - HEADER - FOOTER) / height);
+    const padding = getComputedStyle(this.panel);
+    const roomX = innerWidth - parseFloat(padding.paddingLeft) - parseFloat(padding.paddingRight);
+    const roomY = innerHeight - parseFloat(padding.paddingTop) - parseFloat(padding.paddingBottom);
+    this.scale = Math.min((roomX - MARGIN * 2) / width, (roomY - HEADER - FOOTER) / height);
     this.map.style.width = `${width * this.scale}px`;
     this.map.style.height = `${height * this.scale}px`;
     this.canvas.width = width * this.scale * devicePixelRatio;
