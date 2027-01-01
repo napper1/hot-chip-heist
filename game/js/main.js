@@ -8,6 +8,7 @@ import { project } from "./geo.js";
 import { buildLandmarks } from "./landmarks.js";
 import { keepForOffline } from "./offline.js";
 import { Picker } from "./picker.js";
+import { PooDrop } from "./poo.js";
 import { PyrmontBridge } from "./pyrmont.js";
 import { RunningRoutes } from "./running.js";
 import { Terrain } from "./terrain.js";
@@ -18,6 +19,12 @@ import { Wind } from "./wind.js";
 const MAX_STEP = 1 / 30;
 const EDGE_MARGIN = 150;
 const MIN_HALF_WIDTH = Math.tan(THREE.MathUtils.degToRad(24));
+const DIRECT_HITS = [
+  "Direct hit! That was a new shirt.",
+  "Splat! There goes their personal best.",
+  "Bullseye! They say it's good luck.",
+  "Got one! Strava will hear about this.",
+];
 const element = (id) => document.getElementById(id);
 
 const keys = new Set();
@@ -46,6 +53,12 @@ class Game {
     this.running = new RunningRoutes(this.scene, landmarks, city, terrain);
     this.bird = new Bird(this.scene, this.collider, landmarks);
     this.chips = new ChipHunt(this.scene, this.collider);
+    this.poo = new PooDrop(this.scene, this.collider, this.running.runners, [
+      landmarks,
+      this.benny.seal,
+      ...this.environment.ferries.map(({ ferry }) => ferry),
+      ...this.pyrmontBridge.boats.map(({ model }) => model),
+    ]);
     this.thermals = new Thermals(this.scene);
     this.wind = new Wind();
     this.touch = new TouchControls(element("view"), element("stick"), document.querySelectorAll("[data-key]"), keys);
@@ -57,6 +70,8 @@ class Game {
   reset() {
     this.chips.reset();
     this.benny.reset();
+    this.running.runners.reset();
+    this.poo.reset();
     this.elapsed = 0;
     this.placeBird();
   }
@@ -105,7 +120,7 @@ class Game {
 
   win() {
     this.state = "won";
-    this.showMenu("Every last chip", `You cleaned out Sydney in ${formatTime(this.elapsed)}.`, "Fly again");
+    this.showMenu("Every last chip", `You cleaned out Sydney in ${formatTime(this.elapsed)}${describeVictims(this.poo.victims)}.`, "Fly again");
   }
 
   showMenu(title, message, action) {
@@ -148,6 +163,7 @@ class Game {
       this.keepInBounds(dt);
       const stolen = this.chips.update(dt, this.bird.position);
       if (this.benny.update(dt, this.bird.position)) this.showToast("You found Benny the seal!");
+      for (const landing of this.poo.update(dt)) this.land(landing);
       if (stolen) this.celebrate(stolen);
       this.updateHud();
     }
@@ -160,7 +176,18 @@ class Game {
     this.wind.update(this.bird.speed, this.state !== "flying");
   }
 
+  dropPoo() {
+    if (this.state !== "flying") return;
+    if (!this.poo.drop(this.bird)) this.showToast("All out of poo. Eat more chips!");
+  }
+
+  land({ target, position }) {
+    this.wind.splat(position.distanceTo(this.bird.position));
+    if (target === "jogger") this.showToast(DIRECT_HITS[(this.poo.victims - 1) % DIRECT_HITS.length]);
+  }
+
   celebrate({ name }) {
+    this.poo.reload();
     this.wind.chime();
     this.showToast(`Chips stolen: ${name}`);
     if (!this.chips.remaining.length) this.win();
@@ -216,6 +243,7 @@ class Game {
   updateHud() {
     const { position, speed, yaw } = this.bird;
     element("count").textContent = `${this.chips.total - this.chips.remaining.length} / ${this.chips.total}`;
+    for (const count of document.querySelectorAll(".ammo")) count.textContent = this.poo.ammo;
     element("time").textContent = formatTime(this.elapsed);
     element("speed").textContent = Math.round(speed * 3.6);
     element("altitude").textContent = Math.round(position.y);
@@ -237,11 +265,35 @@ class Game {
 
   render() {
     this.renderer.render(this.scene, this.camera);
+    this.renderPooCam();
+  }
+
+  renderPooCam() {
+    const frame = element("poocam");
+    frame.hidden = this.state !== "flying" || !this.poo.watched;
+    if (frame.hidden) return;
+    const { renderer } = this;
+    const { left, bottom, width, height } = frame.getBoundingClientRect();
+    const area = [left, innerHeight - bottom, width, height];
+    this.poo.camera.aspect = width / height;
+    this.poo.camera.updateProjectionMatrix();
+    renderer.setViewport(...area);
+    renderer.setScissor(...area);
+    renderer.setScissorTest(true);
+    renderer.shadowMap.autoUpdate = false;
+    renderer.render(this.scene, this.poo.camera);
+    renderer.shadowMap.autoUpdate = true;
+    renderer.setScissorTest(false);
+    renderer.setViewport(0, 0, innerWidth, innerHeight);
   }
 }
 
 function formatTime(seconds) {
   return `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
+}
+
+function describeVictims(count) {
+  return count ? ` and ruined ${count} ${count === 1 ? "run" : "runs"}` : "";
 }
 
 function bindInput(game) {
@@ -257,6 +309,7 @@ function bindInput(game) {
     if (event.code === "KeyT") game.openPicker();
     if (event.code === "Escape" || event.code === "KeyP") game.state === "paused" ? game.start() : game.pause();
     if (event.code === "KeyR" && game.state === "flying") game.reset();
+    if (event.code === "KeyF") game.dropPoo();
     if (event.code === "KeyI") game.toggleInvert();
     if (event.code === "KeyM") game.toggleSound();
   });
@@ -272,6 +325,7 @@ function bindInput(game) {
   element("start").addEventListener("click", () => game.start());
   element("spot").addEventListener("click", () => game.openPicker());
   element("back").addEventListener("click", () => game.picker.close());
+  element("poo").addEventListener("pointerdown", () => game.dropPoo());
   element("pause").addEventListener("click", () => game.pause());
   element("sound").addEventListener("click", () => game.toggleSound());
   element("invert").addEventListener("click", () => game.toggleInvert());

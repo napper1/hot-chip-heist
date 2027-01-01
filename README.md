@@ -12,6 +12,8 @@ Then open http://localhost:8137.
 
 Joggers run four real routes along the harbour: the foreshore from Woolloomooloo to Circular Quay, The Rocks, Darling Harbour and Blackwattle Bay. The map shows each one.
 
+Drop a poo with `F` or the Poo button. It keeps the gull's speed as it falls, so aim ahead of the joggers. You start with two, and each packet of chips gives you five more.
+
 Keyboard controls are listed in the menu. On a touchscreen, drag anywhere to steer and hold the Flap and Dive buttons. "Pick a spot" in the menu (or `T`) opens a map to start flying from anywhere.
 
 On a phone you can install it: Share, then Add to Home Screen on iPhone, or the install option in Android Chrome's menu. After one visit it also works offline.
@@ -27,6 +29,7 @@ On a phone you can install it: Share, then Add to Home Screen on iPhone, or the 
 - Flight feel: constants at the top of `game/js/bird.js`, and `update()`
 - Touch steering: `game/js/touch.js`
 - Chip locations: `game/js/chips.js`
+- Poo: ammo and splats in `game/js/poo.js`, and how joggers react in `game/js/running.js`
 - Thermals: `game/js/thermals.js`
 - Running routes: the stops in `tools/routes.py` (then rebuild the city), and the joggers in `game/js/running.js`
 - Pyrmont Bridge, its opening times and the boats: `game/js/pyrmont.js`
