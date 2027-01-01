@@ -5,6 +5,7 @@ import { buildCity } from "./city.js";
 import { Environment } from "./environment.js";
 import { project } from "./geo.js";
 import { buildLandmarks } from "./landmarks.js";
+import { keepForOffline } from "./offline.js";
 import { Picker } from "./picker.js";
 import { Terrain } from "./terrain.js";
 import { Thermals } from "./thermals.js";
@@ -263,12 +264,13 @@ function bindInput(game) {
     game.reset();
     game.start();
   });
-  const showTouchControls = () => document.body.classList.add("touch");
-  if (matchMedia("(pointer: coarse)").matches) showTouchControls();
   addEventListener("pointerdown", (event) => event.pointerType === "touch" && showTouchControls());
 }
 
+const showTouchControls = () => document.body.classList.add("touch");
+
 async function main() {
+  if (matchMedia("(pointer: coarse)").matches) showTouchControls();
   const response = await fetch("data/city.json");
   if (!response.ok) throw new Error(`City data failed to load (${response.status})`);
   const game = new Game(await response.json());
@@ -286,6 +288,8 @@ async function main() {
     last = now;
     game.render();
   });
+  // The game plays fine without offline support, so a failure only needs a note.
+  keepForOffline().catch((error) => console.warn("Not saved for offline play:", error));
 }
 
 main().catch((error) => {

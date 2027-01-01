@@ -12,6 +12,8 @@ Then open http://localhost:8137.
 
 Keyboard controls are listed in the menu. On a touchscreen, drag anywhere to steer and hold the Flap and Dive buttons. "Pick a spot" in the menu (or `T`) opens a map to start flying from anywhere.
 
+On a phone you can install it: Share, then Add to Home Screen on iPhone, or the install option in Android Chrome's menu. After one visit it also works offline.
+
 ## Rebuild the city
 
 `raw/` holds the OpenStreetMap downloads, the Overpass queries that made them, and elevation tiles in `raw/terrain/`.
