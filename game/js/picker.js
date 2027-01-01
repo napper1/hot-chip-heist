@@ -56,9 +56,10 @@ export class Picker {
     this.panel.querySelector("#runs").append(button);
   }
 
-  open(bird, packets) {
+  open(bird, packets, searchArea) {
     this.bird = bird;
     this.packets = packets;
+    this.searchArea = searchArea;
     this.panel.hidden = false;
     this.draw();
   }
@@ -127,6 +128,14 @@ export class Picker {
     for (const { packet } of this.packets) {
       context.beginPath();
       context.arc(packet.position.x, packet.position.z, 5 * pixel, 0, Math.PI * 2);
+      context.fill();
+      context.stroke();
+    }
+    if (this.searchArea) {
+      const { x, z, radius } = this.searchArea;
+      context.fillStyle = "#ffc83d70";
+      context.beginPath();
+      context.arc(x, z, radius, 0, Math.PI * 2);
       context.fill();
       context.stroke();
     }

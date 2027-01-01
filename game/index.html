@@ -16,11 +16,12 @@
 </head>
 <body>
 <canvas id="view"></canvas>
-<div id="score" class="panel">Chips <b id="count">0 / 17</b> &nbsp; <span class="keyboard-only">Poo <b class="ammo">2</b> &nbsp; </span><span id="time">0:00</span></div>
+<div id="score" class="panel"><span class="heist-only">Chips <b id="count">0 / 17</b> &nbsp; </span><span class="keyboard-only">Poo <b class="ammo">2</b> &nbsp; </span><span id="time" class="heist-only">0:00</span></div>
 <div id="compass" class="panel">
   <svg id="arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 20 21 12 16.5 4 21Z"/></svg>
   <span id="target"></span><b id="distance"></b>
 </div>
+<div id="clue" class="panel"></div>
 <div id="flight" class="panel"><span><b id="speed">0</b> km/h</span><span><b id="altitude">0</b> m</span></div>
 <div id="edge" class="panel" hidden>That's the edge of the map. Turning back.</div>
 <div id="stick" hidden><span></span></div>
@@ -55,6 +56,8 @@
     <div id="actions">
       <button id="start" disabled>Loading Sydney…</button>
       <button id="spot" class="outline" disabled>Pick a spot</button>
+      <button id="secrets" class="outline" disabled>Secret Sydney</button>
+      <button id="leave" class="outline" hidden>Back to the heist</button>
     </div>
     <div id="settings" class="touch-only">
       <button id="restart" class="outline" hidden>Restart</button>
@@ -67,6 +70,11 @@
   <header><strong>Pick a spot to fly from</strong><button id="back" class="outline">Back</button></header>
   <div id="runs"></div>
   <div id="map"><canvas></canvas></div>
+</div>
+<div id="album" hidden>
+  <header><strong>Secret Sydney</strong><button id="album-back" class="outline">Back</button></header>
+  <article></article>
+  <button id="quest"></button>
 </div>
 <script type="module" src="js/main.js"></script>
 </body>

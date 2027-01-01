@@ -14,6 +14,8 @@ Joggers run four real routes along the harbour: the foreshore from Woolloomooloo
 
 Drop a poo with `F` or the Poo button. It keeps the gull's speed as it falls, so aim ahead of the joggers. You start with two, and each packet of chips gives you five more.
 
+"Secret Sydney" in the menu is a quest: a clue, no beam and no arrow, only a smell that gets stronger as you get closer. Hints arrive every two minutes, then a search circle on the map. Finding the chips earns a postcard about a real hidden place. The first is Angel Place, and nothing in it depends on sound.
+
 Keyboard controls are listed in the menu. On a touchscreen, drag anywhere to steer and hold the Flap and Dive buttons. "Pick a spot" in the menu (or `T`) opens a map to start flying from anywhere.
 
 On a phone you can install it: Share, then Add to Home Screen on iPhone, or the install option in Android Chrome's menu. After one visit it also works offline.
@@ -30,6 +32,8 @@ On a phone you can install it: Share, then Add to Home Screen on iPhone, or the 
 - The gull's shape and colours: `game/js/gull.js`
 - Touch steering: `game/js/touch.js`
 - Chip locations: `game/js/chips.js`
+- The quest's clue, hints, smell distances and postcard: `game/js/quest.js`
+- Angel Place and its birdcages: `game/js/angel-place.js`
 - Poo: ammo and splats in `game/js/poo.js`, and how joggers react in `game/js/running.js`
 - Thermals: `game/js/thermals.js`
 - Running routes: the stops in `tools/routes.py` (then rebuild the city), and the joggers in `game/js/running.js`

@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import { Album } from "./album.js";
+import { AngelPlace } from "./angel-place.js";
 import { Benny } from "./benny.js";
 import { Bird } from "./bird.js";
 import { ChipHunt } from "./chips.js";
@@ -11,6 +13,7 @@ import { keepForOffline } from "./offline.js";
 import { Picker } from "./picker.js";
 import { PooDrop } from "./poo.js";
 import { PyrmontBridge } from "./pyrmont.js";
+import { Quest } from "./quest.js";
 import { RunningRoutes } from "./running.js";
 import { Terrain } from "./terrain.js";
 import { Thermals } from "./thermals.js";
@@ -61,6 +64,9 @@ class Game {
       ...this.environment.ferries.map(({ ferry }) => ferry),
       ...this.pyrmontBridge.boats.map(({ model }) => model),
     ]);
+    this.angelPlace = new AngelPlace(this.scene, terrain);
+    this.quest = new Quest(this.angelPlace);
+    this.album = new Album(element("album"), () => this.takePhoto(this.quest.photoCamera()));
     this.thermals = new Thermals(this.scene);
     this.wind = new Wind();
     this.touch = new TouchControls(element("view"), element("stick"), document.querySelectorAll("[data-key]"), keys);
@@ -78,8 +84,7 @@ class Game {
     this.placeBird();
   }
 
-  placeBird() {
-    const { x, y, z, yaw } = this.launch;
+  placeBird({ x, y, z, yaw } = this.launch) {
     this.bird.reset(new THREE.Vector3(x, y, z), yaw);
     this.cameraYaw = this.bird.yaw;
     this.bird.animate(0);
@@ -95,20 +100,67 @@ class Game {
     const x = THREE.MathUtils.clamp(mapX, west + inset, east - inset);
     const z = THREE.MathUtils.clamp(mapZ, north + inset, south - inset);
     const y = Math.max(75, this.bird.skylineAt(x, z) + 20);
-    const target = this.chips.nearest(new THREE.Vector3(x, y, z)).packet.position;
-    this.launch = { x, y, z, yaw: Math.atan2(target.x - x, z - target.z) };
+    // Facing the nearest chips would give a quest away.
+    const target = this.quest.active ? null : this.chips.nearest(new THREE.Vector3(x, y, z)).packet.position;
+    this.launch = { x, y, z, yaw: target ? Math.atan2(target.x - x, z - target.z) : this.bird.yaw };
     this.placeBird();
     this.start();
   }
 
   openPicker() {
     this.pause();
-    this.picker.open(this.bird, this.chips.remaining);
+    this.picker.open(this.bird, this.quest.active ? [] : this.chips.remaining, this.quest.searchArea);
+  }
+
+  openAlbum() {
+    this.pause();
+    this.album.open(this.quest);
+  }
+
+  startQuest() {
+    if (this.state === "won") this.reset();
+    const { lon, lat, yaw } = this.quest.details.launch;
+    const { x, z } = project(lon, lat);
+    this.quest.start();
+    this.showQuest();
+    this.placeBird({ x, y: this.bird.skylineAt(x, z) + 20, z, yaw });
+    this.start();
+  }
+
+  leaveQuest() {
+    this.quest.stop();
+    this.showQuest();
+    this.updateHud();
+    this.start();
+  }
+
+  // The seventeen packets and their clock wait while a quest is on.
+  showQuest() {
+    const { active } = this.quest;
+    document.body.classList.toggle("questing", active);
+    this.chips.group.visible = !active;
+    element("arrow").toggleAttribute("hidden", active);
+    element("clue").textContent = this.quest.clues.join(" ");
+  }
+
+  finishQuest() {
+    this.poo.reload();
+    this.showQuest();
+    this.updateHud();
+    this.state = "paused";
+    this.showMenu("You found it", "A new postcard is in your Secret Sydney album.", "Back to the heist");
+    this.album.open(this.quest);
+  }
+
+  restart() {
+    if (this.quest.active) this.startQuest();
+    else this.reset();
   }
 
   start() {
     if (this.state === "won") this.reset();
     this.picker.close();
+    this.album.close();
     this.state = "flying";
     this.wind.start();
     element("menu").hidden = true;
@@ -117,7 +169,8 @@ class Game {
   pause() {
     if (this.state !== "flying") return;
     this.state = "paused";
-    this.showMenu("Paused", "The chips aren't going anywhere.", "Keep flying");
+    const message = this.quest.active ? this.quest.clues.join(" ") : "The chips aren't going anywhere.";
+    this.showMenu("Paused", message, "Keep flying");
   }
 
   win() {
@@ -130,6 +183,7 @@ class Game {
     element("message").textContent = message;
     element("start").textContent = action;
     element("restart").hidden = this.state !== "paused";
+    element("leave").hidden = !this.quest.active;
     element("menu").hidden = false;
     element("start").focus();
   }
@@ -160,23 +214,33 @@ class Game {
 
   step(dt) {
     if (this.state === "flying") {
-      this.elapsed += dt;
+      if (!this.quest.active) this.elapsed += dt;
       this.bird.update(dt, this.controls(), this.thermals.liftAt(this.bird.position));
       this.keepInBounds(dt);
-      const stolen = this.chips.update(dt, this.bird.position);
+      const stolen = this.quest.active ? null : this.chips.update(dt, this.bird.position);
       if (this.benny.update(dt, this.bird.position)) this.showToast("You found Benny the seal!");
       for (const landing of this.poo.update(dt)) this.land(landing);
       if (stolen) this.celebrate(stolen);
       this.updateHud();
+      this.followQuest(this.quest.update(dt, this.bird.position));
     }
     this.thermals.update(dt);
     const sceneryStep = this.state === "paused" ? 0 : dt;
     this.harbourBridge.update(sceneryStep);
     this.pyrmontBridge.update(sceneryStep);
     this.running.update(sceneryStep, this.bird.position);
+    this.angelPlace.update(sceneryStep, this.bird.position);
     this.placeCamera(dt);
     this.environment.update(dt, this.camera, this.bird.position);
     this.wind.update(this.bird.speed, this.state !== "flying");
+  }
+
+  followQuest(news) {
+    if (!news) return;
+    if (news === "found") return this.finishQuest();
+    this.showQuest();
+    if (news === "map") this.showToast("Your map now shows where to search");
+    else this.showToast(document.body.classList.contains("touch") ? "New hint: pause to read it" : "You've got a new hint");
   }
 
   dropPoo() {
@@ -250,6 +314,13 @@ class Game {
     element("time").textContent = formatTime(this.elapsed);
     element("speed").textContent = Math.round(speed * 3.6);
     element("altitude").textContent = Math.round(position.y);
+    if (this.quest.active) {
+      const { words, strength } = this.quest.scent(position);
+      element("compass").hidden = false;
+      element("target").textContent = words;
+      element("distance").textContent = "●".repeat(strength) + "○".repeat(5 - strength);
+      return;
+    }
     const nearest = this.chips.nearest(position);
     element("compass").hidden = !nearest;
     if (!nearest) return;
@@ -269,6 +340,22 @@ class Game {
   render() {
     this.renderer.render(this.scene, this.camera);
     this.renderPooCam();
+  }
+
+  // Draws into the corner of the game's canvas, then copies it before the next frame.
+  takePhoto(camera) {
+    const { renderer } = this;
+    const width = Math.floor(Math.min(innerWidth, innerHeight * camera.aspect));
+    const height = Math.floor(width / camera.aspect);
+    this.environment.update(0, camera, this.angelPlace.centre);
+    renderer.setViewport(0, 0, width, height);
+    renderer.render(this.scene, camera);
+    const photo = document.createElement("canvas");
+    photo.width = width * renderer.getPixelRatio();
+    photo.height = height * renderer.getPixelRatio();
+    photo.getContext("2d").drawImage(renderer.domElement, 0, photo.height - renderer.domElement.height);
+    renderer.setViewport(0, 0, innerWidth, innerHeight);
+    return photo;
   }
 
   renderPooCam() {
@@ -309,9 +396,13 @@ function bindInput(game) {
       if (event.code === "Escape" || event.code === "KeyT") game.picker.close();
       return;
     }
+    if (game.album.isOpen) {
+      if (event.code === "Escape") game.album.close();
+      return;
+    }
     if (event.code === "KeyT") game.openPicker();
     if (event.code === "Escape" || event.code === "KeyP") game.state === "paused" ? game.start() : game.pause();
-    if (event.code === "KeyR" && game.state === "flying") game.reset();
+    if (event.code === "KeyR" && game.state === "flying") game.restart();
     if (event.code === "KeyF") game.dropPoo();
     if (event.code === "KeyI") game.toggleInvert();
     if (event.code === "KeyM") game.toggleSound();
@@ -327,13 +418,17 @@ function bindInput(game) {
   addEventListener("resize", () => game.resize());
   element("start").addEventListener("click", () => game.start());
   element("spot").addEventListener("click", () => game.openPicker());
+  element("secrets").addEventListener("click", () => game.openAlbum());
+  element("quest").addEventListener("click", () => (game.quest.active ? game.start() : game.startQuest()));
+  element("leave").addEventListener("click", () => game.leaveQuest());
+  element("album-back").addEventListener("click", () => game.album.close());
   element("back").addEventListener("click", () => game.picker.close());
   element("poo").addEventListener("pointerdown", () => game.dropPoo());
   element("pause").addEventListener("click", () => game.pause());
   element("sound").addEventListener("click", () => game.toggleSound());
   element("invert").addEventListener("click", () => game.toggleInvert());
   element("restart").addEventListener("click", () => {
-    game.reset();
+    game.restart();
     game.start();
   });
   addEventListener("pointerdown", (event) => event.pointerType === "touch" && showTouchControls());
@@ -350,6 +445,7 @@ async function main() {
   bindInput(game);
   element("start").disabled = false;
   element("spot").disabled = false;
+  element("secrets").disabled = false;
   element("start").textContent = "Take off";
   element("start").focus();
 

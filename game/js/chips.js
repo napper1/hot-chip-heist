@@ -22,7 +22,7 @@ const LOCATIONS = [
   ["Powerhouse Museum, Ultimo", 151.1995, -33.8784, 20],
 ];
 
-function buildChips() {
+export function buildPacket() {
   const packet = new THREE.Group();
   const red = new THREE.MeshLambertMaterial({ color: 0xd8352a });
   const white = new THREE.MeshLambertMaterial({ color: 0xffffff });
@@ -38,23 +38,29 @@ function buildChips() {
     chip.rotation.z = ((i % 5) - 2) * 0.09;
     packet.add(chip);
   }
+  return packet;
+}
+
+function buildBeam() {
   const beam = new THREE.Mesh(
     new THREE.CylinderGeometry(1.6, 1.6, 500, 12, 1, true),
     new THREE.MeshBasicMaterial({ color: 0xffc83d, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide, fog: false }),
   );
   beam.position.y = 255;
-  packet.add(beam);
-  return packet;
+  return beam;
 }
 
 export class ChipHunt {
+  group = new THREE.Group();
+
   constructor(scene, collider) {
+    scene.add(this.group);
     this.packets = LOCATIONS.map(([name, lon, lat, height]) => {
       const { x, z } = project(lon, lat);
-      const packet = buildChips();
+      const packet = buildPacket().add(buildBeam());
       const hill = Math.max(0, collider.floorAt(x, z) - GROUND_Y);
       packet.position.set(x, Math.max(height + hill, collider.roofAt(x, z) + 7), z);
-      scene.add(packet);
+      this.group.add(packet);
       return { name, packet };
     });
     this.reset();
