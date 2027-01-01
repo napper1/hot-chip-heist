@@ -19,6 +19,22 @@ const LOCATIONS = [
   [151.1935, -33.8695],
 ];
 
+function wispTexture() {
+  const canvas = document.createElement("canvas");
+  canvas.width = 64;
+  canvas.height = 64;
+  const context = canvas.getContext("2d");
+  const glow = context.createRadialGradient(32, 32, 0, 32, 32, 32);
+  glow.addColorStop(0, "#ffffff");
+  glow.addColorStop(0.4, "#ffffff80");
+  glow.addColorStop(1, "#ffffff00");
+  context.fillStyle = glow;
+  context.fillRect(0, 0, 64, 64);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
 export class Thermals {
   constructor(scene) {
     const random = seededRandom(5);
@@ -34,7 +50,7 @@ export class Thermals {
     const geometry = new THREE.BufferGeometry();
     this.attribute = new THREE.BufferAttribute(new Float32Array(this.seeds.length * 3), 3);
     geometry.setAttribute("position", this.attribute);
-    const material = new THREE.PointsMaterial({ color: 0xffffff, size: 2.2, transparent: true, opacity: 0.6, depthWrite: false });
+    const material = new THREE.PointsMaterial({ map: wispTexture(), size: 7, transparent: true, opacity: 0.5, depthWrite: false });
     const points = new THREE.Points(geometry, material);
     points.frustumCulled = false;
     scene.add(points);

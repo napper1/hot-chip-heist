@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { addRoad, layerMaterial, MeshBuilder } from "./city.js";
 import { seededRandom } from "./geo.js";
+import { POO_DARK, POO_WHITE } from "./poo.js";
 import { splitEdges } from "./terrain.js";
 
 export const ROUTE_COLOURS = {
@@ -24,7 +25,8 @@ const SHIRTS = [0xff5a36, 0x1fb5c9, 0xf4e04d, 0xe83e8c, 0x7bd148, 0xffffff, 0x3a
 const SHORTS = [0x1c1f27, 0x23304f, 0x4a4f58, 0x7a1f3d];
 const SKINS = [0xf0c8a4, 0xd9a679, 0xa8714a, 0x6f4630];
 const HAIRS = [0x1d1511, 0x4a2f1c, 0x9a6a35, 0xd9b36a];
-const POO = [0xfaf8ef];
+// The splat's own colours are painted on, so this leaves them as they are.
+const POO = [0xffffff];
 const CHEST_HEIGHT = 1.7;
 const HIT_RADIUS = 2.5;
 const FIST_TIME = 2.2;
@@ -97,6 +99,26 @@ function buildBoardwalks(boardwalks, terrain) {
   return decks;
 }
 
+// A cap of poo over the hair, with drips running down unevenly.
+function headSplat() {
+  const shape = new THREE.SphereGeometry(1, 36, 12, 0, Math.PI * 2, 0, Math.PI / 2);
+  const { position } = shape.attributes;
+  const colours = [];
+  for (let i = 0; i < position.count; i++) {
+    const angle = Math.atan2(position.getZ(i), position.getX(i));
+    const reach = Math.acos(Math.min(1, position.getY(i))) / (Math.PI / 2);
+    const slope = reach * (1 + Math.sin(angle * 3) * 0.3 + Math.sin(angle * 5 + 1) * 0.35);
+    const radius = 0.15 - 0.035 * reach ** 4;
+    position.setXYZ(i, Math.cos(angle) * Math.sin(slope) * radius, Math.cos(slope) * radius, Math.sin(angle) * Math.sin(slope) * radius);
+    const fromSmear = Math.hypot(Math.cos(angle) * slope - 0.2, Math.sin(angle) * slope - 0.15) + Math.sin(angle * 4) * 0.08;
+    const solids = 1 - THREE.MathUtils.smoothstep(fromSmear, 0.3, 0.42);
+    colours.push(...new THREE.Color(POO_WHITE).lerp(new THREE.Color(POO_DARK), solids));
+  }
+  shape.setAttribute("color", new THREE.Float32BufferAttribute(colours, 3));
+  shape.computeVertexNormals();
+  return shape;
+}
+
 // Each part hangs from a joint, in metres, with the runner facing +z.
 const capsule = (radius, length, y) => new THREE.CapsuleGeometry(radius, length, 2, 6).translate(0, y, 0);
 const PARTS = {
@@ -104,7 +126,7 @@ const PARTS = {
   hips: { shape: capsule(0.15, 0.08, 0).scale(1.12, 1, 0.85), colours: SHORTS, count: 1 },
   head: { shape: new THREE.SphereGeometry(0.115, 8, 6).scale(0.9, 1.15, 1).translate(0, 0.75, 0.03), colours: SKINS, count: 1 },
   hair: { shape: new THREE.SphereGeometry(0.125, 8, 6).scale(0.95, 1, 1).translate(0, 0.79, -0.02), colours: HAIRS, count: 1 },
-  poo: { shape: new THREE.SphereGeometry(0.17, 8, 6).scale(1, 0.6, 1.1).translate(0, 0.89, 0), colours: POO, count: 1 },
+  poo: { shape: headSplat().translate(0, 0.79, -0.02), colours: POO, count: 1 },
   thigh: { shape: capsule(0.07, 0.34, -0.22), colours: SKINS, count: 2 },
   leg: { shape: capsule(0.05, 0.34, -0.2), colours: SKINS, count: 2 },
   shoe: { shape: new THREE.BoxGeometry(0.1, 0.09, 0.27).translate(0, -0.43, 0.06), colours: SHIRTS, count: 2 },
@@ -142,7 +164,7 @@ class Runners {
     );
     this.meshes = {};
     for (const [name, { shape, count }] of Object.entries(PARTS)) {
-      const mesh = new THREE.InstancedMesh(shape, new THREE.MeshLambertMaterial(), this.runners.length * count);
+      const mesh = new THREE.InstancedMesh(shape, new THREE.MeshLambertMaterial({ vertexColors: shape.hasAttribute("color") }), this.runners.length * count);
       mesh.setColorAt(0, new THREE.Color());
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       mesh.castShadow = true;
