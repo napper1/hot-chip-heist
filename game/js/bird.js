@@ -5,6 +5,8 @@ const DRAG = 0.0034;
 const STALL_SPEED = 10;
 const MAX_ALTITUDE = 620;
 const RADIUS = 1.1;
+// Ground this far above the bird is a cliff, not a slope to skim up.
+const CLIFF = 4;
 const MODEL_SCALE = 1.5;
 
 const damp = (current, target, rate, dt) => THREE.MathUtils.lerp(current, target, 1 - Math.exp(-rate * dt));
@@ -134,7 +136,12 @@ export class Bird {
       wallNormal = this.collider.wallNormal;
     }
     const floor = this.collider.floorAt(this.position.x, this.position.z);
-    if (this.position.y < floor + RADIUS) {
+    if (floor - this.position.y > CLIFF) {
+      this.position.x -= this.velocity.x * dt;
+      this.position.z -= this.velocity.z * dt;
+      contact = "wall";
+      wallNormal = new THREE.Vector3(-this.velocity.x, 0, -this.velocity.z).normalize();
+    } else if (this.position.y < floor + RADIUS) {
       this.position.y = floor + RADIUS;
       contact ??= floor > 0 ? "ground" : "water";
     }

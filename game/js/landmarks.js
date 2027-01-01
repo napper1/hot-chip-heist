@@ -28,7 +28,7 @@ class Beams {
   }
 }
 
-function buildBridge() {
+function buildBridge(terrain) {
   const south = project(151.20926, -33.85454);
   const north = project(151.21209, -33.85003);
   const start = new THREE.Vector3(south.x, 0, south.z);
@@ -67,28 +67,37 @@ function buildBridge() {
 
   const deck = new Beams();
   const piers = new Beams();
+  // Each ramp eases from the deck to the hill it lands on; shares say how much of the drop is left.
   const ramp = (coordinates) => {
-    const points = coordinates.map(([lon, lat, y]) => {
-      const { x, z } = project(lon, lat);
-      return new THREE.Vector3(x, y, z);
-    });
+    const corners = coordinates.map(([lon, lat]) => project(lon, lat));
+    const landing = terrain.heightAt(corners.at(-1).x, corners.at(-1).z) + 1;
+    const points = [];
+    for (let i = 0; i < corners.length; i++) {
+      const pieces = i ? Math.ceil(Math.hypot(corners[i].x - corners[i - 1].x, corners[i].z - corners[i - 1].z) / 25) : 1;
+      for (let n = 1; n <= pieces; n++) {
+        const from = corners[Math.max(0, i - 1)];
+        const mix = (a, b) => a + ((b - a) * n) / pieces;
+        const x = mix(from.x, corners[i].x);
+        const z = mix(from.z, corners[i].z);
+        const share = mix(coordinates[Math.max(0, i - 1)][2], coordinates[i][2]);
+        points.push(new THREE.Vector3(x, Math.max(landing + (DECK_Y - landing) * share, terrain.heightAt(x, z) + 1), z));
+      }
+    }
     for (let i = 1; i < points.length; i++) {
       deck.add(points[i - 1], points[i], 42, 2.5);
-      const count = Math.round(points[i].distanceTo(points[i - 1]) / 45);
-      for (let n = 0; n < count; n++) {
-        const top = points[i - 1].clone().lerp(points[i], (n + 0.5) / count);
-        for (const side of [-13, 13]) {
-          const head = top.clone().addScaledVector(across, side);
-          piers.add(head.clone().setY(GROUND_Y - 1), head.setY(head.y - 1), 4);
-        }
+      if (i % 2) continue;
+      for (const side of [-13, 13]) {
+        const head = points[i].clone().addScaledVector(across, side);
+        const foot = terrain.heightAt(head.x, head.z) - 1;
+        if (head.y - foot > 4) piers.add(head.clone().setY(foot), head.setY(head.y - 1), 4);
       }
     }
   };
   const deckStart = start.clone().setY(DECK_Y);
   const deckEnd = end.clone().setY(DECK_Y);
   deck.add(deckStart, deckEnd, 46, 3);
-  ramp([[151.20926, -33.85454, DECK_Y], [151.20776, -33.85695, 42], [151.20675, -33.8586, 28], [151.206, -33.8608, 4]]);
-  ramp([[151.21209, -33.85003, DECK_Y], [151.21262, -33.8475, 34], [151.2122, -33.8463, 20], [151.21195, -33.8455, 4]]);
+  ramp([[151.20926, -33.85454, 1], [151.20776, -33.85695, 0.75], [151.20675, -33.8586, 0.47], [151.206, -33.8608, 0]]);
+  ramp([[151.21209, -33.85003, 1], [151.21262, -33.8475, 0.59], [151.2122, -33.8463, 0.31], [151.21195, -33.8455, 0]]);
 
   const group = new THREE.Group();
   group.add(steel.build(STEEL), deck.build(0x74777a), piers.build(0xc2b08e));
@@ -199,7 +208,7 @@ function buildOperaHouse(baseRings) {
   return group;
 }
 
-function buildSydneyTower() {
+function buildSydneyTower(terrain) {
   const gold = new THREE.MeshStandardMaterial({ color: 0xd9a441, roughness: 0.3, metalness: 0.5 });
   const concrete = new THREE.MeshLambertMaterial({ color: 0xcfc8ba });
   const group = new THREE.Group();
@@ -224,7 +233,7 @@ function buildSydneyTower() {
   }
   group.add(cables.build(0xe8e4da));
   const { x, z } = project(151.20895, -33.8705);
-  group.position.set(x, GROUND_Y, z);
+  group.position.set(x, terrain.heightAt(x, z), z);
   return group;
 }
 
@@ -255,7 +264,7 @@ function addDeck(builder, width, points, top, side) {
   }
 }
 
-function buildElevatedRoads(roads) {
+function buildElevatedRoads(roads, terrain) {
   const builder = new MeshBuilder();
   const piers = new Beams();
   const top = new THREE.Color(0x77797b);
@@ -264,7 +273,8 @@ function buildElevatedRoads(roads) {
     addDeck(builder, width, points, top, side);
     for (let i = 6; i < points.length - 3; i += 9) {
       // The Anzac Bridge hangs from cables, so its high deck gets no piers.
-      if (points[i + 1] < 4 || points[i + 1] > 18.5) continue;
+      const clearance = GROUND_Y + points[i + 1] - terrain.heightAt(points[i], points[i + 2]);
+      if (clearance < 4 || clearance > 18.5) continue;
       const head = new THREE.Vector3(points[i], GROUND_Y + points[i + 1] - 1, points[i + 2]);
       piers.add(head.clone().setY(-3), head, 2);
     }
@@ -314,11 +324,11 @@ function buildAnzacBridge(elevatedRoads) {
   return group;
 }
 
-export function buildLandmarks(scene, { operaBase, elevated }) {
-  const elevatedRoads = buildElevatedRoads(elevated);
+export function buildLandmarks(scene, { operaBase, elevated }, terrain) {
+  const elevatedRoads = buildElevatedRoads(elevated, terrain);
   elevatedRoads.updateMatrixWorld(true);
   const landmarks = new THREE.Group();
-  landmarks.add(buildBridge(), buildOperaHouse(operaBase), buildSydneyTower(), elevatedRoads, buildAnzacBridge(elevatedRoads));
+  landmarks.add(buildBridge(terrain), buildOperaHouse(operaBase), buildSydneyTower(terrain), elevatedRoads, buildAnzacBridge(elevatedRoads));
   scene.add(landmarks);
   landmarks.updateMatrixWorld(true);
   return landmarks;

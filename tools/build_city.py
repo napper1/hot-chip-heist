@@ -10,6 +10,8 @@ from shapely import STRtree, make_valid
 from shapely.geometry import LineString, Point, Polygon, box
 from shapely.ops import polygonize, unary_union
 
+from terrain import CELL, Terrain, shore_cells
+
 RAW_DIR = Path(sys.argv[1])
 OUTPUT_PATH = Path(sys.argv[2])
 LAT0 = -33.86
@@ -22,6 +24,11 @@ PYLON_PART_IDS = {142518160, 142518161, 142518162, 142518163}
 MODELLED_IDS = {OPERA_HOUSE_ID, 156584774, 382401361, 1169740767, 1169740768, 197801072}
 TOWER_LOCATION = {"lon": 151.20895, "lat": -33.8705}
 ROAD_WIDTHS = {"motorway": 15, "trunk": 14, "primary": 13, "secondary": 11, "tertiary": 10, "pedestrian": 6}
+# The Harbour Bridge and its approaches are modelled by hand, so mapped roads along them are skipped.
+HARBOUR_BRIDGE_ROUTE = [
+    (151.206, -33.8608), (151.20675, -33.8586), (151.20776, -33.85695), (151.20926, -33.85454),
+    (151.21209, -33.85003), (151.21262, -33.8475), (151.2122, -33.8463), (151.21195, -33.8455),
+]
 BRIDGE_LAYER_HEIGHT = 6
 BRIDGE_SLOPE = 0.1
 ANZAC_IDS = {847868257, 847868258}
@@ -34,6 +41,10 @@ LOW_RISE = {"house", "terrace", "detached", "semidetached_house", "garage", "she
 
 def project(point: dict) -> tuple[float, float]:
     return (point["lon"] - LON0) * METRES_PER_LON, -(point["lat"] - LAT0) * METRES_PER_LAT
+
+
+def unproject(x: float, z: float) -> tuple[float, float]:
+    return x / METRES_PER_LON + LON0, -z / METRES_PER_LAT + LAT0
 
 
 def polygons_in(geometry) -> list[Polygon]:
@@ -89,7 +100,7 @@ def deck_height(element: dict) -> float:
 
 
 def elevated_points(element: dict, end_heights: dict) -> list[float]:
-    """Ramp from each end of a bridge to its deck height, as flat x, height, z values."""
+    """Ramp from each end of a bridge to its deck height, as flat x, height, z values over the terrain."""
     line = LineString([project(p) for p in element["geometry"]])
     deck = deck_height(element)
     slope = ANZAC_SLOPE if element["id"] in ANZAC_IDS else BRIDGE_SLOPE
@@ -98,6 +109,8 @@ def elevated_points(element: dict, end_heights: dict) -> list[float]:
     start_ramp = abs(start - deck) / slope
     end_ramp = abs(end - deck) / slope
     steps = max(1, math.ceil(line.length / 15))
+    start_ground = terrain.at(*line.coords[0])
+    end_ground = terrain.at(*line.coords[-1])
     values = []
     for i in range(steps + 1):
         travelled = line.length * i / steps
@@ -111,6 +124,13 @@ def elevated_points(element: dict, end_heights: dict) -> list[float]:
         else:
             height = deck
         point = line.interpolate(travelled)
+        level = start_ground + (end_ground - start_ground) * i / steps
+        if element["id"] in ANZAC_IDS:
+            # The deck is a fixed height above the harbour, so the hills fade out up each ramp.
+            ramp_foot = start if travelled < remaining else end
+            height += level * (deck - height) / (deck - ramp_foot)
+        else:
+            height += max(level, terrain.at(point.x, point.y))
         values.extend([round(point.x, 1), round(height, 1), round(point.y, 1)])
     return values
 
@@ -129,6 +149,8 @@ east, north = project({"lon": 151.240, "lat": -33.838})
 area_box = box(west, north, east, south)
 harbour = unary_union(element_polygons(next(e for e in relations if e["id"] == HARBOUR_ID)))
 land = area_box.difference(harbour).simplify(0.4)
+
+harbour_bridge = LineString([project({"lon": lon, "lat": lat}) for lon, lat in HARBOUR_BRIDGE_ROUTE]).buffer(45)
 
 footprints = []
 bridges = []
@@ -149,7 +171,9 @@ for element in elements:
         parks.extend(element_polygons(element))
     elif "highway" in tags and tags.get("tunnel") in (None, "no") and "Bradfield" not in tags.get("name", ""):
         if tags.get("bridge") not in (None, "no"):
-            bridges.append(element)
+            route = LineString([project(p) for p in element["geometry"]])
+            if route.intersection(harbour_bridge).length < route.length * 0.8:
+                bridges.append(element)
             continue
         line = LineString([project(p) for p in element["geometry"]]).simplify(0.5)
         for piece in getattr(line.intersection(land), "geoms", [line.intersection(land)]):
@@ -171,10 +195,6 @@ for bridge in bridges:
 end_heights = {
     key: 0 if key in ground_nodes or len(heights) == 1 else min(heights) for key, heights in bridge_nodes.items()
 }
-elevated = [
-    [ROAD_WIDTHS.get(b["tags"]["highway"].replace("_link", ""), 8), elevated_points(b, end_heights)] for b in bridges
-]
-
 park_area = unary_union(parks).intersection(land).simplify(0.5)
 
 opera_polygon = Polygon([(x, z) for x, z in zip(opera_base[0][0][::2], opera_base[0][0][1::2])])
@@ -200,6 +220,19 @@ for polygon, tags, element_id in footprints + parts:
     inset = (len(buildings) % 7) * 0.08
     for piece in polygons_in(polygon.simplify(0.4).buffer(-inset, join_style="mitre")):
         buildings.append([round(height - inset, 2), round(base, 1), rings(piece), int(element_id in PYLON_PART_IDS)])
+
+terrain = Terrain(
+    RAW_DIR / "terrain",
+    unproject,
+    METRES_PER_LON,
+    area_box.bounds,
+    polygons_in(land),
+    [(Polygon(list(zip(r[0][::2], r[0][1::2]))), height) for height, _, r, _ in buildings],
+    opera_polygon,
+)
+elevated = [
+    [ROAD_WIDTHS.get(b["tags"]["highway"].replace("_link", ""), 8), elevated_points(b, end_heights)] for b in bridges
+]
 
 infill_west, infill_south = project({"lon": INFILL_AREA["west"], "lat": INFILL_AREA["south"]})
 infill_east, infill_north = project({"lon": INFILL_AREA["east"], "lat": INFILL_AREA["north"]})
@@ -268,13 +301,43 @@ for park in park_polygons:
         if park.contains(point) and not len(blocked.query(point, predicate="within")):
             trees.append([round(point.x, 1), round(point.y, 1)])
 
+footprint_tree = STRtree([p for p, _, _ in footprints])
+
+
+def ground_under(building: list) -> list[float]:
+    """The level a building's height counts from, and the lowest ground its walls must reach."""
+    height, _, (outline, *_), is_stone = building
+    if is_stone:
+        return [0, 0]
+    shape = Polygon(list(zip(outline[::2], outline[1::2])))
+    # Parts of one building share its level, so stacked parts still line up.
+    hosts = footprint_tree.query(shape.representative_point(), predicate="within")
+    host = max((footprints[i][0] for i in hosts), key=lambda p: p.area, default=shape)
+    levels = [terrain.at(x, z) for x, z in host.exterior.coords]
+    own_levels = [terrain.at(x, z) for x, z in shape.exterior.coords]
+    level = sum(levels) / len(levels)
+    if height < 15:
+        level = max(level, max(own_levels) + 3 - height)
+    return [round(level, 1), round(min(own_levels), 1)]
+
+
+cells, shore_pieces = shore_cells(terrain, land)
 city = {
     "bounds": [round(v) for v in area_box.bounds],
+    "terrain": {
+        "west": terrain.west,
+        "north": terrain.north,
+        "cell": CELL,
+        "columns": terrain.columns,
+        "decimetres": [round(h * 10) for h in terrain.heights.flat],
+        "cells": cells,
+        "shore": [rings(p) for piece in shore_pieces for p in polygons_in(piece) if p.area > 0.05],
+    },
     "land": [rings(p) for p in polygons_in(land) if p.area > 30],
     "parks": [rings(p) for p in park_polygons],
     "roads": roads,
     "elevated": elevated,
-    "buildings": buildings,
+    "buildings": [[*b, *ground_under(b)] for b in buildings],
     "operaBase": opera_base,
     "trees": trees,
 }

@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { project } from "./geo.js";
+import { GROUND_Y, project } from "./geo.js";
 
 const COLLECT_RADIUS = 11;
 const LOCATIONS = [
@@ -52,7 +52,8 @@ export class ChipHunt {
     this.packets = LOCATIONS.map(([name, lon, lat, height]) => {
       const { x, z } = project(lon, lat);
       const packet = buildChips();
-      packet.position.set(x, Math.max(height, collider.roofAt(x, z) + 7), z);
+      const hill = Math.max(0, collider.floorAt(x, z) - GROUND_Y);
+      packet.position.set(x, Math.max(height + hill, collider.roofAt(x, z) + 7), z);
       scene.add(packet);
       return { name, packet };
     });
