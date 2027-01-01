@@ -2,10 +2,6 @@ import * as THREE from "three";
 import { MeshBuilder } from "./city.js";
 import { GROUND_Y, project } from "./geo.js";
 
-const DECK_Y = 55;
-const PANELS = 28;
-const STEEL = 0x6f7a80;
-
 export class Beams {
   matrices = [];
 
@@ -26,82 +22,6 @@ export class Beams {
     mesh.receiveShadow = true;
     return mesh;
   }
-}
-
-function buildBridge(terrain) {
-  const south = project(151.20926, -33.85454);
-  const north = project(151.21209, -33.85003);
-  const start = new THREE.Vector3(south.x, 0, south.z);
-  const end = new THREE.Vector3(north.x, 0, north.z);
-  const along = end.clone().sub(start).normalize();
-  const across = new THREE.Vector3(-along.z, 0, along.x);
-  const pinA = start.clone().addScaledVector(along, 22);
-  const pinB = end.clone().addScaledVector(along, -22);
-  const at = (t, side, y) => pinA.clone().lerp(pinB, t).addScaledVector(across, side).setY(y);
-  const arch = (t) => 1 - (2 * t - 1) ** 2;
-  const lower = (t) => 10 + 106 * arch(t);
-  const upper = (t) => 68 + 66 * arch(t);
-
-  const steel = new Beams();
-  for (const side of [-15, 15]) {
-    for (let i = 0; i <= PANELS; i++) {
-      const t = i / PANELS;
-      steel.add(at(t, side, lower(t)), at(t, side, upper(t)), 1.2);
-      if (lower(t) > DECK_Y) steel.add(at(t, side, DECK_Y), at(t, side, lower(t)), 0.7);
-      else steel.add(at(t, side, lower(t)), at(t, side, DECK_Y), 0.9);
-      if (i === PANELS) continue;
-      const next = (i + 1) / PANELS;
-      steel.add(at(t, side, lower(t)), at(next, side, lower(next)), 2.4);
-      steel.add(at(t, side, upper(t)), at(next, side, upper(next)), 2);
-      const rising = i < PANELS / 2;
-      const from = rising ? at(t, side, upper(t)) : at(t, side, lower(t));
-      const to = rising ? at(next, side, lower(next)) : at(next, side, upper(next));
-      steel.add(from, to, 1);
-    }
-  }
-  for (let i = 0; i <= PANELS; i++) {
-    const t = i / PANELS;
-    steel.add(at(t, -15, upper(t)), at(t, 15, upper(t)), 0.9);
-    if (i < PANELS) steel.add(at(t, -15, upper(t)), at((i + 1) / PANELS, 15, upper((i + 1) / PANELS)), 0.6);
-  }
-
-  const deck = new Beams();
-  const piers = new Beams();
-  // Each ramp eases from the deck to the hill it lands on; shares say how much of the drop is left.
-  const ramp = (coordinates) => {
-    const corners = coordinates.map(([lon, lat]) => project(lon, lat));
-    const landing = terrain.heightAt(corners.at(-1).x, corners.at(-1).z) + 1;
-    const points = [];
-    for (let i = 0; i < corners.length; i++) {
-      const pieces = i ? Math.ceil(Math.hypot(corners[i].x - corners[i - 1].x, corners[i].z - corners[i - 1].z) / 25) : 1;
-      for (let n = 1; n <= pieces; n++) {
-        const from = corners[Math.max(0, i - 1)];
-        const mix = (a, b) => a + ((b - a) * n) / pieces;
-        const x = mix(from.x, corners[i].x);
-        const z = mix(from.z, corners[i].z);
-        const share = mix(coordinates[Math.max(0, i - 1)][2], coordinates[i][2]);
-        points.push(new THREE.Vector3(x, Math.max(landing + (DECK_Y - landing) * share, terrain.heightAt(x, z) + 1), z));
-      }
-    }
-    for (let i = 1; i < points.length; i++) {
-      deck.add(points[i - 1], points[i], 42, 2.5);
-      if (i % 2) continue;
-      for (const side of [-13, 13]) {
-        const head = points[i].clone().addScaledVector(across, side);
-        const foot = terrain.heightAt(head.x, head.z) - 1;
-        if (head.y - foot > 4) piers.add(head.clone().setY(foot), head.setY(head.y - 1), 4);
-      }
-    }
-  };
-  const deckStart = start.clone().setY(DECK_Y);
-  const deckEnd = end.clone().setY(DECK_Y);
-  deck.add(deckStart, deckEnd, 46, 3);
-  ramp([[151.20926, -33.85454, 1], [151.20776, -33.85695, 0.75], [151.20675, -33.8586, 0.47], [151.206, -33.8608, 0]]);
-  ramp([[151.21209, -33.85003, 1], [151.21262, -33.8475, 0.59], [151.2122, -33.8463, 0.31], [151.21195, -33.8455, 0]]);
-
-  const group = new THREE.Group();
-  group.add(steel.build(STEEL), deck.build(0x74777a), piers.build(0xc2b08e));
-  return group;
 }
 
 // A spherical triangle through three points, as Utzon derived the real shells.
@@ -424,7 +344,7 @@ export function buildLandmarks(scene, city, terrain) {
   const elevatedRoads = buildElevatedRoads(city.elevated, terrain);
   elevatedRoads.updateMatrixWorld(true);
   const landmarks = new THREE.Group();
-  landmarks.add(buildBridge(terrain), buildOperaHouse(city), buildSydneyTower(terrain), elevatedRoads, buildAnzacBridge(elevatedRoads));
+  landmarks.add(buildOperaHouse(city), buildSydneyTower(terrain), elevatedRoads, buildAnzacBridge(elevatedRoads));
   scene.add(landmarks);
   landmarks.updateMatrixWorld(true);
   return landmarks;

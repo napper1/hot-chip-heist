@@ -5,6 +5,7 @@ import { ChipHunt } from "./chips.js";
 import { buildCity } from "./city.js";
 import { Environment } from "./environment.js";
 import { project } from "./geo.js";
+import { HarbourBridge } from "./harbour-bridge.js";
 import { buildLandmarks } from "./landmarks.js";
 import { keepForOffline } from "./offline.js";
 import { Picker } from "./picker.js";
@@ -49,6 +50,7 @@ class Game {
     this.collider = buildCity(this.scene, city, terrain);
     const landmarks = buildLandmarks(this.scene, city, terrain);
     this.benny = new Benny(this.scene, landmarks, terrain);
+    this.harbourBridge = new HarbourBridge(this.scene, landmarks, city, terrain);
     this.pyrmontBridge = new PyrmontBridge(this.scene, landmarks, city, terrain);
     this.running = new RunningRoutes(this.scene, landmarks, city, terrain);
     this.bird = new Bird(this.scene, this.collider, landmarks);
@@ -169,6 +171,7 @@ class Game {
     }
     this.thermals.update(dt);
     const sceneryStep = this.state === "paused" ? 0 : dt;
+    this.harbourBridge.update(sceneryStep);
     this.pyrmontBridge.update(sceneryStep);
     this.running.update(sceneryStep, this.bird.position);
     this.placeCamera(dt);

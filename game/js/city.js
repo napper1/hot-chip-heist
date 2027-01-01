@@ -9,7 +9,6 @@ const TOWER_HEIGHT = 45;
 const GLASS_COLOURS = [0xc3dbe6, 0xdfe6e6, 0xa9cadb, 0xf0eee6, 0xd6d3cb, 0xa3bdc6, 0xe0cfb4];
 const MASONRY_COLOURS = [0xd9bd94, 0xcfa679, 0xe6d8bf, 0xb9765a, 0xd8c8b4, 0xa9654c, 0xece4d4];
 const ROOF_COLOURS = [0xb5aea3, 0xa39c94, 0xc4bcae, 0x8f8b87];
-const GRANITE = new THREE.Color(0xcdb995);
 const TERRACOTTA = [0xb8623f, 0xa85536, 0xc27350];
 
 export class MeshBuilder {
@@ -198,7 +197,7 @@ export function addRoad(builder, terrain, halfWidth, points, colour, lift = 0.5)
 }
 
 // Ground-level walls reach below the lowest ground so none float on a slope.
-function verticalSpan([height, base, , , level, lowest]) {
+function verticalSpan([height, base, , level, lowest]) {
   return { bottom: GROUND_Y + (base ? level + base : lowest - 1), top: GROUND_Y + level + height };
 }
 
@@ -207,7 +206,7 @@ function addBuildings(scene, buildings) {
   const pick = (colours) => new THREE.Color(colours[Math.floor(random() * colours.length)]);
   const chunks = new Map();
   for (const building of buildings) {
-    const [height, , rings, isStone] = building;
+    const [height, , rings] = building;
     const { bottom, top } = verticalSpan(building);
     const key = `${Math.floor(rings[0][0] / CHUNK_SIZE)},${Math.floor(rings[0][1] / CHUNK_SIZE)}`;
     if (!chunks.has(key)) {
@@ -216,8 +215,8 @@ function addBuildings(scene, buildings) {
     const chunk = chunks.get(key);
     const isTower = height > TOWER_HEIGHT;
     const isHouse = height < 9;
-    const walls = isStone ? chunk.roof : isTower ? chunk.glass : chunk.masonry;
-    const colour = isStone ? GRANITE : pick(isTower ? GLASS_COLOURS : MASONRY_COLOURS);
+    const walls = isTower ? chunk.glass : chunk.masonry;
+    const colour = pick(isTower ? GLASS_COLOURS : MASONRY_COLOURS);
     rings.forEach((ring, i) => walls.walls(ring, bottom, top, colour, i > 0));
     chunk.roof.flatPolygon(rings, top, pick(isHouse ? TERRACOTTA : ROOF_COLOURS));
   }
